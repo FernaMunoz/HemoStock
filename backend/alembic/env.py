@@ -1,0 +1,60 @@
+import os
+import sys
+from logging.config import fileConfig
+
+from alembic import context
+from sqlalchemy import engine_from_config, pool
+
+# Asegurar que backend/ esté en el path para importar app.*
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from app.base import Base  # noqa: E402
+from app.config import settings  # noqa: E402
+
+# Importar todos los modelos para que autogenerate los detecte
+from app.modules.alerta.alerta_model import Alerta  # noqa: E402, F401
+from app.modules.configuracion.configuracion_model import Configuracion  # noqa: E402, F401
+from app.modules.lote.lote_model import Lote  # noqa: E402, F401
+from app.modules.movimiento.movimiento_model import Movimiento  # noqa: E402, F401
+from app.modules.producto.producto_model import Producto  # noqa: E402, F401
+from app.modules.registro_actividad.registro_actividad_model import RegistroActividad  # noqa: E402, F401
+from app.modules.sesion.sesion_model import Sesion  # noqa: E402, F401
+from app.modules.usuario.usuario_model import Usuario  # noqa: E402, F401
+
+config = context.config
+config.set_main_option("sqlalchemy.url", settings.database_url)
+
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
+
+target_metadata = Base.metadata
+
+
+def run_migrations_offline() -> None:
+    url = config.get_main_option("sqlalchemy.url")
+    context.configure(
+        url=url,
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+def run_migrations_online() -> None:
+    connectable = engine_from_config(
+        config.get_section(config.config_ini_section, {}),
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
+    with connectable.connect() as connection:
+        context.configure(connection=connection, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+
+
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()
