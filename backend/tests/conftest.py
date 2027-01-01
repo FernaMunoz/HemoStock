@@ -128,3 +128,48 @@ def cliente_tm(client: TestClient, usuario_tm: Usuario) -> TestClient:
 @pytest.fixture
 def cliente_jefatura(client: TestClient, usuario_jefatura: Usuario) -> TestClient:
     return _cliente_autenticado(client, usuario_jefatura.nombre_usuario)
+
+
+# ---------------------------------------------------------------------------
+# Fixtures de productos
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def producto_insumo(db: Session, usuario_tens: Usuario):
+    from app.modules.producto.producto_model import Producto, TipoProducto, UnidadMedida
+    from app.reloj import ahora
+
+    p = Producto(
+        codigo_barras="TEST-INS-001",
+        nombre="Insumo de Prueba",
+        tipo=TipoProducto.insumo,
+        unidad_medida=UnidadMedida.caja,
+        stock_minimo=10,
+        activo=True,
+        creado_por=usuario_tens.id,
+        creado_en=ahora(),
+    )
+    db.add(p)
+    db.flush()
+    return p
+
+
+@pytest.fixture
+def producto_reactivo(db: Session, usuario_tm: Usuario):
+    from app.modules.producto.producto_model import Producto, TipoProducto, UnidadMedida
+    from app.reloj import ahora
+
+    p = Producto(
+        codigo_barras="TEST-REA-001",
+        nombre="Reactivo de Prueba",
+        tipo=TipoProducto.reactivo,
+        unidad_medida=UnidadMedida.frasco,
+        stock_minimo=5,
+        activo=True,
+        creado_por=usuario_tm.id,
+        creado_en=ahora(),
+    )
+    db.add(p)
+    db.flush()
+    return p
