@@ -1,4 +1,35 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.modules.alerta.alerta_model import TipoAlerta
+from app.modules.alerta.alerta_schema import AlertaListResponse
+from app.modules.alerta.alerta_service import get_alertas, marcar_revisada
+from app.security import SesionActual
 
 router = APIRouter(tags=["alertas"])
-# Endpoints GET /alertas y PATCH /alertas/{id}/revisada — implementados en RF-03.
+
+
+@router.get("/alertas", response_model=AlertaListResponse)
+def listar_alertas(
+    sesion_actual: SesionActual,
+    activa: bool = Query(default=True),
+    tipo: TipoAlerta | None = Query(default=None),
+    pagina: int = Query(default=1, ge=1),
+    db: Session = Depends(get_db),
+) -> AlertaListResponse:
+    _, usuario = sesion_actual
+    return get_alertas(db, usuario, activa=activa, tipo=tipo, pagina=pagina)
+
+
+@router.patch("/alertas/{alerta_id}/revisada")
+def patch_revisada(
+    alerta_id: int,
+    sesion_actual: SesionActual,
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    _, usuario = sesion_actual
+    alerta_out = marcar_revisada(db, alerta_id, usuario)
+    db.commit()
+    return JSONResponse(content=alerta_out.model_dump(mode="json", by_alias=True))
