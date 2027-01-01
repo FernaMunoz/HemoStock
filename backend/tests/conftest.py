@@ -156,6 +156,61 @@ def producto_insumo(db: Session, usuario_tens: Usuario):
 
 
 @pytest.fixture
+def lote_insumo(db: Session, producto_insumo):
+    from datetime import date, timedelta
+    from app.modules.lote.lote_model import Lote
+    lote = Lote(
+        producto_id=producto_insumo.id,
+        codigo_lote="LTEST-SAL-001",
+        fecha_vencimiento=date.today() + timedelta(days=180),
+        stock=20,
+    )
+    db.add(lote)
+    db.flush()
+    return lote
+
+
+@pytest.fixture
+def movimiento_entrada_insumo(db: Session, lote_insumo, usuario_tens: Usuario):
+    import uuid
+    from app.modules.movimiento.movimiento_model import Movimiento, TipoMovimiento
+    from app.reloj import ahora
+    m = Movimiento(
+        tipo=TipoMovimiento.entrada,
+        lote_id=lote_insumo.id,
+        cantidad=20,
+        variacion_stock=20,
+        usuario_id=usuario_tens.id,
+        fecha_hora=ahora(),
+        documento_respaldo="FAC-TEST-001",
+        id_cliente=uuid.uuid4(),
+    )
+    db.add(m)
+    db.flush()
+    return m
+
+
+@pytest.fixture
+def movimiento_uso_insumo(db: Session, lote_insumo, usuario_tens: Usuario):
+    import uuid
+    from app.modules.movimiento.movimiento_model import Movimiento, TipoMovimiento
+    from app.reloj import ahora
+    lote_insumo.stock -= 5
+    m = Movimiento(
+        tipo=TipoMovimiento.uso,
+        lote_id=lote_insumo.id,
+        cantidad=5,
+        variacion_stock=-5,
+        usuario_id=usuario_tens.id,
+        fecha_hora=ahora(),
+        id_cliente=uuid.uuid4(),
+    )
+    db.add(m)
+    db.flush()
+    return m
+
+
+@pytest.fixture
 def producto_reactivo(db: Session, usuario_tm: Usuario):
     from app.modules.producto.producto_model import Producto, TipoProducto, UnidadMedida
     from app.reloj import ahora
