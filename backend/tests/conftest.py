@@ -1,9 +1,14 @@
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session
 
 from app.base import Base
 from app.config import settings
+from app.db import get_db
+from app.main import app
+from app.modules.sesion.sesion_model import Sesion  # noqa: F401
+from app.modules.usuario.usuario_model import RolUsuario, Usuario
 
 # Importar modelos para registrarlos en Base.metadata
 from app.modules.alerta.alerta_model import Alerta  # noqa: F401
@@ -12,15 +17,12 @@ from app.modules.lote.lote_model import Lote  # noqa: F401
 from app.modules.movimiento.movimiento_model import Movimiento  # noqa: F401
 from app.modules.producto.producto_model import Producto  # noqa: F401
 from app.modules.registro_actividad.registro_actividad_model import RegistroActividad  # noqa: F401
-from app.modules.sesion.sesion_model import Sesion  # noqa: F401
-from app.modules.usuario.usuario_model import Usuario  # noqa: F401
 
 TEST_URL = settings.test_database_url or settings.database_url.replace(
     "/hemostock", "/hemostock_test"
 )
 
 test_engine = create_engine(TEST_URL, pool_pre_ping=True)
-TestSessionLocal = sessionmaker(bind=test_engine, autocommit=False, autoflush=False)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -32,12 +34,97 @@ def crear_tablas():
 
 @pytest.fixture
 def db():
+    """
+    Sesión de BD con patrón savepoint: los commits del servicio solo liberan
+    el savepoint interno; el rollback final deshace todo al terminar el test.
+    """
     connection = test_engine.connect()
     transaction = connection.begin()
-    session = TestSessionLocal(bind=connection)
+    session = Session(connection, join_transaction_mode="create_savepoint")
     try:
         yield session
     finally:
         session.close()
         transaction.rollback()
         connection.close()
+
+
+@pytest.fixture
+def client(db: Session):
+    """TestClient con get_db sobreescrito para usar la sesión del test."""
+
+    def override_get_db():
+        yield db
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app, raise_server_exceptions=False) as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+# ---------------------------------------------------------------------------
+# Fixtures de usuarios
+# ---------------------------------------------------------------------------
+
+
+def _crear_usuario(db: Session, nombre_usuario: str, rol: RolUsuario, tarjeta: str) -> Usuario:
+    from app.reloj import ahora
+    from app.security import hashear_contrasena
+
+    u = Usuario(
+        nombre_completo=f"Usuario {rol.value.upper()} de Prueba",
+        nombre_usuario=nombre_usuario,
+        hash_contrasena=hashear_contrasena("hemostock123"),
+        id_tarjeta=tarjeta,
+        rol=rol,
+        activo=True,
+        intentos_fallidos=0,
+        creado_en=ahora(),
+    )
+    db.add(u)
+    db.flush()
+    return u
+
+
+@pytest.fixture
+def usuario_tens(db: Session) -> Usuario:
+    return _crear_usuario(db, "test_tens", RolUsuario.tens, "TARJ-TEST-01")
+
+
+@pytest.fixture
+def usuario_tm(db: Session) -> Usuario:
+    return _crear_usuario(db, "test_tm", RolUsuario.tm, "TARJ-TEST-02")
+
+
+@pytest.fixture
+def usuario_jefatura(db: Session) -> Usuario:
+    return _crear_usuario(db, "test_jefatura", RolUsuario.jefatura, "TARJ-TEST-03")
+
+
+# ---------------------------------------------------------------------------
+# Fixtures de clientes autenticados
+# ---------------------------------------------------------------------------
+
+
+def _cliente_autenticado(client: TestClient, nombre_usuario: str) -> TestClient:
+    resp = client.post(
+        "/api/auth/login",
+        json={"nombreUsuario": nombre_usuario, "contrasena": "hemostock123"},
+    )
+    assert resp.status_code == 200, f"Login falló: {resp.text}"
+    return client
+
+
+@pytest.fixture
+def cliente_tens(client: TestClient, usuario_tens: Usuario) -> TestClient:
+    return _cliente_autenticado(client, usuario_tens.nombre_usuario)
+
+
+@pytest.fixture
+def cliente_tm(client: TestClient, usuario_tm: Usuario) -> TestClient:
+    return _cliente_autenticado(client, usuario_tm.nombre_usuario)
+
+
+@pytest.fixture
+def cliente_jefatura(client: TestClient, usuario_jefatura: Usuario) -> TestClient:
+    return _cliente_autenticado(client, usuario_jefatura.nombre_usuario)
