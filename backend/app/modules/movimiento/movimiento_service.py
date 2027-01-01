@@ -8,7 +8,19 @@ from app.modules.configuracion.configuracion_model import Configuracion
 from app.modules.lote.lote_model import Lote
 from app.modules.lote.lote_service import buscar_o_crear_lote, stock_disponible_producto
 from app.modules.movimiento.movimiento_model import Movimiento, TipoMovimiento
-from app.modules.movimiento.movimiento_schema import AdvertenciaOut, EntradaRequest, EntradaResponse
+from app.modules.movimiento.movimiento_schema import (
+    AdvertenciaOut,
+    AjusteRequest,
+    AjusteResponse,
+    EntradaRequest,
+    EntradaResponse,
+    LoteResumen,
+    MovimientoOut,
+    ProductoResumen,
+    SalidaRequest,
+    SalidaResponse,
+    UsuarioResumenMov,
+)
 from app.modules.producto.producto_model import Producto, TipoProducto
 from app.modules.usuario.usuario_model import RolUsuario, Usuario
 from app.reloj import ahora
@@ -32,6 +44,11 @@ def _verificar_tipo_producto(usuario: Usuario, producto: Producto) -> None:
         )
 
 
+# ---------------------------------------------------------------------------
+# RF-01: Entradas
+# ---------------------------------------------------------------------------
+
+
 def registrar_entrada(
     db: Session,
     datos: EntradaRequest,
@@ -40,7 +57,6 @@ def registrar_entrada(
 ) -> tuple[EntradaResponse, int]:
     """Retorna (respuesta, status_code): 200 si idCliente ya existía, 201 si es nuevo."""
 
-    # Idempotencia: si el idCliente ya existe, devolver el movimiento original
     existente = (
         db.query(Movimiento).filter(Movimiento.id_cliente == datos.id_cliente).first()
     )
@@ -61,7 +77,6 @@ def registrar_entrada(
             200,
         )
 
-    # Validar producto
     producto = (
         db.query(Producto).filter(Producto.codigo_barras == datos.codigo_barras).first()
     )
@@ -76,7 +91,6 @@ def registrar_entrada(
 
     _verificar_tipo_producto(usuario, producto)
 
-    # Validar fecha de vencimiento > hoy
     hoy = date.today()
     if datos.fecha_vencimiento <= hoy:
         raise ErrorNegocio(
@@ -86,11 +100,8 @@ def registrar_entrada(
             campo="fechaVencimiento",
         )
 
-    # Buscar o crear lote, luego bloquearlo con FOR UPDATE
     lote = buscar_o_crear_lote(db, producto.id, datos.lote, datos.fecha_vencimiento)
-    lote = (
-        db.query(Lote).filter(Lote.id == lote.id).with_for_update().first()
-    )
+    lote = db.query(Lote).filter(Lote.id == lote.id).with_for_update().first()
 
     movimiento = Movimiento(
         tipo=TipoMovimiento.entrada,
@@ -131,4 +142,278 @@ def registrar_entrada(
             advertencias=advertencias,
         ),
         201,
+    )
+
+
+# ---------------------------------------------------------------------------
+# RF-02: Salidas
+# ---------------------------------------------------------------------------
+
+
+def registrar_salida(
+    db: Session,
+    datos: SalidaRequest,
+    usuario: Usuario,
+) -> tuple[SalidaResponse, int]:
+    """Retorna (respuesta, status_code): 200 si idCliente ya existía, 201 si es nuevo."""
+
+    existente = (
+        db.query(Movimiento).filter(Movimiento.id_cliente == datos.id_cliente).first()
+    )
+    if existente is not None:
+        lote = db.query(Lote).filter(Lote.id == existente.lote_id).first()
+        producto = db.query(Producto).filter(Producto.id == lote.producto_id).first()
+        return (
+            SalidaResponse(
+                id_movimiento=existente.id,
+                producto=producto.nombre,
+                lote=lote.codigo_lote,
+                stock_lote=lote.stock,
+                stock_disponible=stock_disponible_producto(db, producto.id),
+                usuario=usuario.nombre_usuario,
+                fecha_hora=existente.fecha_hora,
+                advertencias=[],
+            ),
+            200,
+        )
+
+    lote = (
+        db.query(Lote).filter(Lote.id == datos.lote_id).with_for_update().first()
+    )
+    if lote is None:
+        raise ErrorNegocio("NO_ENCONTRADO", "El lote no existe.", 404)
+
+    producto = db.query(Producto).filter(Producto.id == lote.producto_id).first()
+    _verificar_tipo_producto(usuario, producto)
+
+    if datos.tipo == "baja" and datos.motivo_baja is None:
+        raise ErrorNegocio(
+            "DATO_INVALIDO",
+            "El motivo de baja es obligatorio.",
+            400,
+            campo="motivoBaja",
+        )
+
+    if lote.stock == 0:
+        raise ErrorNegocio("SIN_STOCK", "El lote no tiene stock disponible.", 409)
+
+    if datos.cantidad > lote.stock:
+        raise ErrorNegocio(
+            "STOCK_INSUFICIENTE",
+            f"La cantidad supera el stock del lote ({lote.stock} disponibles).",
+            409,
+            campo="cantidad",
+            detalle={"stockLote": lote.stock},
+        )
+
+    hoy = date.today()
+    if datos.tipo == "uso" and lote.fecha_vencimiento <= hoy:
+        raise ErrorNegocio(
+            "LOTE_VENCIDO",
+            "El lote está vencido. Regístrelo como baja.",
+            409,
+        )
+
+    advertencias: list[AdvertenciaOut] = []
+    if datos.tipo == "uso":
+        lote_sugerido = (
+            db.query(Lote)
+            .filter(
+                Lote.producto_id == producto.id,
+                Lote.stock > 0,
+                Lote.fecha_vencimiento >= hoy,
+            )
+            .order_by(Lote.fecha_vencimiento.asc())
+            .first()
+        )
+        if lote_sugerido is not None and lote_sugerido.id != lote.id:
+            advertencias.append(
+                AdvertenciaOut(
+                    codigo="LOTE_NO_SUGERIDO",
+                    mensaje="Hay un lote con fecha de vencimiento más próxima. Se recomienda usarlo primero.",
+                )
+            )
+
+    tipo_mov = TipoMovimiento.uso if datos.tipo == "uso" else TipoMovimiento.baja
+    movimiento = Movimiento(
+        tipo=tipo_mov,
+        lote_id=lote.id,
+        cantidad=datos.cantidad,
+        variacion_stock=-datos.cantidad,
+        usuario_id=usuario.id,
+        fecha_hora=ahora(),
+        motivo=datos.motivo_baja.value if datos.motivo_baja else None,
+        comentario=datos.comentario,
+        id_cliente=datos.id_cliente,
+    )
+    db.add(movimiento)
+    lote.stock -= datos.cantidad
+    db.flush()
+
+    return (
+        SalidaResponse(
+            id_movimiento=movimiento.id,
+            producto=producto.nombre,
+            lote=lote.codigo_lote,
+            stock_lote=lote.stock,
+            stock_disponible=stock_disponible_producto(db, producto.id),
+            usuario=usuario.nombre_usuario,
+            fecha_hora=movimiento.fecha_hora,
+            advertencias=advertencias,
+        ),
+        201,
+    )
+
+
+# ---------------------------------------------------------------------------
+# RF-12: Ajustes
+# ---------------------------------------------------------------------------
+
+
+def registrar_ajuste(
+    db: Session,
+    movimiento_id: int,
+    datos: AjusteRequest,
+    usuario: Usuario,
+) -> tuple[AjusteResponse, int]:
+    """Retorna (respuesta, status_code): 200 si idCliente ya existía, 201 si es nuevo."""
+
+    existente = (
+        db.query(Movimiento).filter(Movimiento.id_cliente == datos.id_cliente).first()
+    )
+    if existente is not None:
+        lote = db.query(Lote).filter(Lote.id == existente.lote_id).first()
+        return (
+            AjusteResponse(
+                id_movimiento=existente.id,
+                movimiento_original_id=existente.movimiento_original_id,
+                variacion_stock=existente.variacion_stock,
+                stock_lote=lote.stock,
+                usuario=usuario.nombre_usuario,
+                fecha_hora=existente.fecha_hora,
+                advertencias=[],
+            ),
+            200,
+        )
+
+    original = db.query(Movimiento).filter(Movimiento.id == movimiento_id).first()
+    if original is None:
+        raise ErrorNegocio("NO_ENCONTRADO", "No existe el movimiento indicado.", 404)
+
+    if original.tipo == TipoMovimiento.ajuste:
+        raise ErrorNegocio(
+            "MOVIMIENTO_YA_AJUSTADO",
+            "No se puede ajustar un ajuste.",
+            409,
+        )
+
+    ajuste_previo = (
+        db.query(Movimiento)
+        .filter(Movimiento.movimiento_original_id == movimiento_id)
+        .first()
+    )
+    if ajuste_previo is not None:
+        raise ErrorNegocio(
+            "MOVIMIENTO_YA_AJUSTADO",
+            "Este movimiento ya fue corregido.",
+            409,
+            detalle={"ajusteId": ajuste_previo.id},
+        )
+
+    lote = (
+        db.query(Lote).filter(Lote.id == original.lote_id).with_for_update().first()
+    )
+    producto = db.query(Producto).filter(Producto.id == lote.producto_id).first()
+    _verificar_tipo_producto(usuario, producto)
+
+    if original.tipo == TipoMovimiento.entrada:
+        variacion = datos.cantidad_corregida - original.cantidad
+    else:
+        variacion = -(datos.cantidad_corregida - original.cantidad)
+
+    nuevo_stock = lote.stock + variacion
+    if nuevo_stock < 0:
+        raise ErrorNegocio(
+            "STOCK_INSUFICIENTE",
+            f"El ajuste dejaría el stock en negativo (stock actual: {lote.stock}).",
+            409,
+            campo="cantidadCorregida",
+        )
+
+    ajuste = Movimiento(
+        tipo=TipoMovimiento.ajuste,
+        lote_id=original.lote_id,
+        cantidad=datos.cantidad_corregida,
+        variacion_stock=variacion,
+        usuario_id=usuario.id,
+        fecha_hora=ahora(),
+        motivo=datos.motivo,
+        movimiento_original_id=movimiento_id,
+        id_cliente=datos.id_cliente,
+    )
+    db.add(ajuste)
+    lote.stock += variacion
+    db.flush()
+
+    return (
+        AjusteResponse(
+            id_movimiento=ajuste.id,
+            movimiento_original_id=movimiento_id,
+            variacion_stock=variacion,
+            stock_lote=lote.stock,
+            usuario=usuario.nombre_usuario,
+            fecha_hora=ajuste.fecha_hora,
+            advertencias=[],
+        ),
+        201,
+    )
+
+
+# ---------------------------------------------------------------------------
+# GET /movimientos/recientes (RF-12)
+# ---------------------------------------------------------------------------
+
+
+def get_movimientos_recientes(db: Session, usuario_id: int) -> list[MovimientoOut]:
+    movimientos = (
+        db.query(Movimiento)
+        .filter(Movimiento.usuario_id == usuario_id)
+        .order_by(Movimiento.fecha_hora.desc())
+        .limit(20)
+        .all()
+    )
+    return [_to_movimiento_out(db, m) for m in movimientos]
+
+
+def _to_movimiento_out(db: Session, m: Movimiento) -> MovimientoOut:
+    lote = db.query(Lote).filter(Lote.id == m.lote_id).first()
+    producto = db.query(Producto).filter(Producto.id == lote.producto_id).first()
+    usuario = db.query(Usuario).filter(Usuario.id == m.usuario_id).first()
+    ajuste = (
+        db.query(Movimiento)
+        .filter(Movimiento.movimiento_original_id == m.id)
+        .first()
+    )
+    return MovimientoOut(
+        id=m.id,
+        tipo=m.tipo.value,
+        producto=ProductoResumen(
+            id=producto.id,
+            nombre=producto.nombre,
+            tipo=producto.tipo.value,
+        ),
+        lote=LoteResumen(
+            id=lote.id,
+            codigo_lote=lote.codigo_lote,
+            fecha_vencimiento=lote.fecha_vencimiento,
+        ),
+        cantidad=m.cantidad,
+        variacion_stock=m.variacion_stock,
+        stock_lote=lote.stock,
+        usuario=UsuarioResumenMov(id=usuario.id, nombre_completo=usuario.nombre_completo),
+        fecha_hora=m.fecha_hora,
+        documento_respaldo=m.documento_respaldo,
+        motivo=m.motivo,
+        movimiento_original_id=m.movimiento_original_id,
+        ajuste_id=ajuste.id if ajuste else None,
     )
