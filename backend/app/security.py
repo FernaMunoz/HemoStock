@@ -1,9 +1,23 @@
-# Hash de contraseñas con argon2.
-# Las dependencias de sesión y rol se implementan en RF-04.
+from typing import Annotated
+
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from fastapi import Depends, Request
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.errors import ErrorNegocio
+from app.modules.sesion.sesion_model import Sesion
+from app.modules.usuario.usuario_model import RolUsuario, Usuario
 
 _ph = PasswordHasher()
+
+_COOKIE = "hemostock_sesion"
+
+
+# ---------------------------------------------------------------------------
+# Contraseñas
+# ---------------------------------------------------------------------------
 
 
 def hashear_contrasena(contrasena: str) -> str:
@@ -16,3 +30,54 @@ def verificar_contrasena(hash_guardado: str, contrasena: str) -> bool:
         return True
     except VerifyMismatchError:
         return False
+
+
+# ---------------------------------------------------------------------------
+# Dependencia de sesión
+# ---------------------------------------------------------------------------
+
+
+def get_sesion_actual(
+    request: Request, db: Session = Depends(get_db)
+) -> tuple[Sesion, Usuario]:
+    from app.modules.auth.auth_service import obtener_sesion_activa
+
+    token = request.cookies.get(_COOKIE)
+    if not token:
+        raise ErrorNegocio("NO_AUTENTICADO", "No hay sesión activa.", 401)
+    return obtener_sesion_activa(db, token)
+
+
+SesionActual = Annotated[tuple[Sesion, Usuario], Depends(get_sesion_actual)]
+
+
+# ---------------------------------------------------------------------------
+# Dependencia de rol
+# ---------------------------------------------------------------------------
+
+
+def require_rol(*roles: RolUsuario):
+    """Fábrica de dependencias. Uso: Depends(require_rol(RolUsuario.tens, RolUsuario.tm))"""
+
+    def _check(
+        sesion_usuario: tuple[Sesion, Usuario] = Depends(get_sesion_actual),
+        db: Session = Depends(get_db),
+    ) -> tuple[Sesion, Usuario]:
+        from app.modules.registro_actividad.registro_actividad_service import registrar
+
+        sesion, usuario = sesion_usuario
+        if usuario.rol not in roles:
+            registrar(
+                db,
+                "acceso_rechazado",
+                {"rol": usuario.rol, "roles_permitidos": [r.value for r in roles]},
+                usuario.id,
+            )
+            raise ErrorNegocio(
+                "SIN_PERMISO",
+                "No tiene permiso para realizar esta acción.",
+                403,
+            )
+        return sesion, usuario
+
+    return _check
