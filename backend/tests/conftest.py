@@ -1,5 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
+
+# Deshabilitar el scheduler APScheduler antes de que se cree cualquier TestClient
+from app.config import settings as _settings
+_settings.habilitar_scheduler = False  # type: ignore[misc]
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -115,19 +119,36 @@ def _cliente_autenticado(client: TestClient, nombre_usuario: str) -> TestClient:
     return client
 
 
-@pytest.fixture
-def cliente_tens(client: TestClient, usuario_tens: Usuario) -> TestClient:
-    return _cliente_autenticado(client, usuario_tens.nombre_usuario)
+def _nuevo_cliente_autenticado(db: Session, nombre_usuario: str):
+    """Crea un TestClient independiente para evitar conflictos de cookie cuando
+    se usan dos roles distintos en el mismo test."""
+    def _override():
+        yield db
+
+    app.dependency_overrides[get_db] = _override
+    with TestClient(app, raise_server_exceptions=False) as c:
+        resp = c.post(
+            "/api/auth/login",
+            json={"nombreUsuario": nombre_usuario, "contrasena": "hemostock123"},
+        )
+        assert resp.status_code == 200, f"Login falló: {resp.text}"
+        yield c
+    app.dependency_overrides.pop(get_db, None)
 
 
 @pytest.fixture
-def cliente_tm(client: TestClient, usuario_tm: Usuario) -> TestClient:
-    return _cliente_autenticado(client, usuario_tm.nombre_usuario)
+def cliente_tens(db: Session, usuario_tens: Usuario):
+    yield from _nuevo_cliente_autenticado(db, usuario_tens.nombre_usuario)
 
 
 @pytest.fixture
-def cliente_jefatura(client: TestClient, usuario_jefatura: Usuario) -> TestClient:
-    return _cliente_autenticado(client, usuario_jefatura.nombre_usuario)
+def cliente_tm(db: Session, usuario_tm: Usuario):
+    yield from _nuevo_cliente_autenticado(db, usuario_tm.nombre_usuario)
+
+
+@pytest.fixture
+def cliente_jefatura(db: Session, usuario_jefatura: Usuario):
+    yield from _nuevo_cliente_autenticado(db, usuario_jefatura.nombre_usuario)
 
 
 # ---------------------------------------------------------------------------
