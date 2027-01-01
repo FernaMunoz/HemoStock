@@ -1,1 +1,198 @@
-# Servicio de productos — implementado en RF-06.
+import logging
+from datetime import date
+
+from sqlalchemy.orm import Session
+
+from app.errors import ErrorNegocio
+from app.modules.auth.auth_service import obtener_config
+from app.modules.configuracion.configuracion_model import Configuracion
+from app.modules.lote.lote_model import Lote
+from app.modules.lote.lote_schema import EstadoLote, LoteOut
+from app.modules.lote.lote_service import stock_disponible_producto
+from app.modules.producto.producto_model import Producto, TipoProducto
+from app.modules.producto.producto_schema import (
+    EstadoProducto,
+    LotesProductoResponse,
+    ProductoCreate,
+    ProductoOut,
+    ProductoUpdate,
+)
+from app.modules.usuario.usuario_model import RolUsuario, Usuario
+from app.reloj import ahora
+
+logger = logging.getLogger(__name__)
+
+
+def _tipo_para_rol(rol: RolUsuario) -> TipoProducto:
+    return TipoProducto.insumo if rol == RolUsuario.tens else TipoProducto.reactivo
+
+
+def _calcular_estado(
+    producto: Producto,
+    lotes_con_stock: list[Lote],
+    stock_disp: int,
+    config: Configuracion,
+) -> EstadoProducto:
+    hoy = date.today()
+    if any(l.fecha_vencimiento <= hoy for l in lotes_con_stock):
+        return "vencido"
+    if any(
+        0 < (l.fecha_vencimiento - hoy).days <= config.plazo_aviso_dias
+        for l in lotes_con_stock
+    ):
+        return "por_vencer"
+    if producto.stock_minimo is not None and stock_disp <= producto.stock_minimo:
+        return "stock_bajo"
+    return "disponible"
+
+
+def _to_producto_out(db: Session, producto: Producto, config: Configuracion) -> ProductoOut:
+    hoy = date.today()
+    lotes_con_stock = (
+        db.query(Lote).filter(Lote.producto_id == producto.id, Lote.stock > 0).all()
+    )
+    stock_disp = sum(
+        l.stock for l in lotes_con_stock if l.fecha_vencimiento >= hoy
+    )
+    estado = _calcular_estado(producto, lotes_con_stock, stock_disp, config)
+    return ProductoOut(
+        id=producto.id,
+        codigo_barras=producto.codigo_barras,
+        nombre=producto.nombre,
+        tipo=producto.tipo,
+        unidad_medida=producto.unidad_medida,
+        stock_minimo=producto.stock_minimo,
+        stock_disponible=stock_disp,
+        estado=estado,
+        activo=producto.activo,
+    )
+
+
+def buscar_por_codigo(db: Session, codigo_barras: str) -> ProductoOut:
+    producto = db.query(Producto).filter(Producto.codigo_barras == codigo_barras).first()
+    if producto is None:
+        raise ErrorNegocio(
+            "PRODUCTO_NO_ENCONTRADO",
+            "No se encontró un producto con ese código de barras.",
+            404,
+        )
+    if not producto.activo:
+        raise ErrorNegocio("PRODUCTO_INACTIVO", "El producto está desactivado.", 409)
+    config = obtener_config(db)
+    return _to_producto_out(db, producto, config)
+
+
+def crear_producto(db: Session, datos: ProductoCreate, usuario: Usuario) -> ProductoOut:
+    existente = (
+        db.query(Producto).filter(Producto.codigo_barras == datos.codigo_barras).first()
+    )
+    if existente is not None:
+        config = obtener_config(db)
+        raise ErrorNegocio(
+            "CODIGO_DUPLICADO",
+            f"Ya existe un producto con el código {datos.codigo_barras}.",
+            409,
+            detalle={"producto": _to_producto_out(db, existente, config).model_dump(by_alias=True)},
+        )
+
+    tipo = _tipo_para_rol(usuario.rol)
+    producto = Producto(
+        codigo_barras=datos.codigo_barras,
+        nombre=datos.nombre,
+        tipo=tipo,
+        unidad_medida=datos.unidad_medida,
+        stock_minimo=None,
+        activo=True,
+        creado_por=usuario.id,
+        creado_en=ahora(),
+    )
+    db.add(producto)
+    db.flush()
+    config = obtener_config(db)
+    return _to_producto_out(db, producto, config)
+
+
+def actualizar_producto(
+    db: Session, producto_id: int, datos: ProductoUpdate, usuario: Usuario
+) -> ProductoOut:
+    producto = db.query(Producto).filter(Producto.id == producto_id).first()
+    if producto is None:
+        raise ErrorNegocio("NO_ENCONTRADO", "No se encontró el producto.", 404)
+
+    tipo_usuario = _tipo_para_rol(usuario.rol)
+    if producto.tipo != tipo_usuario:
+        rol_correcto = "TENS" if producto.tipo == TipoProducto.insumo else "TM"
+        raise ErrorNegocio(
+            "TIPO_NO_PERMITIDO",
+            f"Solo los {rol_correcto} pueden modificar este producto.",
+            403,
+        )
+
+    if datos.activo is False:
+        stock_disp = stock_disponible_producto(db, producto.id)
+        if stock_disp > 0:
+            raise ErrorNegocio(
+                "PRODUCTO_CON_STOCK",
+                "No se puede desactivar un producto que tiene stock disponible.",
+                409,
+            )
+
+    if datos.nombre is not None:
+        producto.nombre = datos.nombre
+    if datos.unidad_medida is not None:
+        producto.unidad_medida = datos.unidad_medida
+    if datos.activo is not None:
+        producto.activo = datos.activo
+
+    producto.actualizado_por = usuario.id
+    producto.actualizado_en = ahora()
+    db.flush()
+    config = obtener_config(db)
+    return _to_producto_out(db, producto, config)
+
+
+def get_lotes_producto(
+    db: Session, producto_id: int, incluir_vencidos: bool
+) -> LotesProductoResponse:
+    producto = db.query(Producto).filter(Producto.id == producto_id).first()
+    if producto is None:
+        raise ErrorNegocio("NO_ENCONTRADO", "No se encontró el producto.", 404)
+
+    config = obtener_config(db)
+    hoy = date.today()
+
+    query = db.query(Lote).filter(Lote.producto_id == producto_id, Lote.stock > 0)
+    if not incluir_vencidos:
+        query = query.filter(Lote.fecha_vencimiento >= hoy)
+    lotes = query.order_by(Lote.fecha_vencimiento).all()
+
+    primer_no_vencido_id = next(
+        (l.id for l in lotes if l.fecha_vencimiento >= hoy), None
+    )
+
+    lotes_out: list[LoteOut] = []
+    for lote in lotes:
+        dias = (lote.fecha_vencimiento - hoy).days
+        if dias <= 0:
+            estado_lote: EstadoLote = "vencido"
+        elif dias <= config.plazo_aviso_dias:
+            estado_lote = "por_vencer"
+        else:
+            estado_lote = "disponible"
+
+        lotes_out.append(
+            LoteOut(
+                id=lote.id,
+                codigo_lote=lote.codigo_lote,
+                fecha_vencimiento=lote.fecha_vencimiento,
+                stock=lote.stock,
+                dias_restantes=dias,
+                estado=estado_lote,
+                sugerido=lote.id == primer_no_vencido_id,
+            )
+        )
+
+    return LotesProductoResponse(
+        producto=_to_producto_out(db, producto, config),
+        lotes=lotes_out,
+    )
