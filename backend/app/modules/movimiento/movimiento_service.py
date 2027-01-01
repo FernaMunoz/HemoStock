@@ -1,9 +1,14 @@
 import logging
-from datetime import date
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
 
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.errors import ErrorNegocio
+
+_SANTIAGO = ZoneInfo("America/Santiago")
+
 from app.modules.configuracion.configuracion_model import Configuracion
 from app.modules.lote.lote_model import Lote
 from app.modules.lote.lote_service import buscar_o_crear_lote, stock_disponible_producto
@@ -385,7 +390,28 @@ def get_movimientos_recientes(db: Session, usuario_id: int) -> list[MovimientoOu
     return [_to_movimiento_out(db, m) for m in movimientos]
 
 
-def _to_movimiento_out(db: Session, m: Movimiento) -> MovimientoOut:
+def _stock_lote_historico(
+    db: Session, lote_id: int, fecha_hora: datetime, mov_id: int
+) -> int:
+    """Stock del lote justo después de mov_id, calculado como suma acumulada."""
+    total = db.scalar(
+        select(func.coalesce(func.sum(Movimiento.variacion_stock), 0)).where(
+            Movimiento.lote_id == lote_id,
+            or_(
+                Movimiento.fecha_hora < fecha_hora,
+                and_(
+                    Movimiento.fecha_hora == fecha_hora,
+                    Movimiento.id <= mov_id,
+                ),
+            ),
+        )
+    )
+    return int(total or 0)
+
+
+def _to_movimiento_out(
+    db: Session, m: Movimiento, stock_lote: int | None = None
+) -> MovimientoOut:
     lote = db.query(Lote).filter(Lote.id == m.lote_id).first()
     producto = db.query(Producto).filter(Producto.id == lote.producto_id).first()
     usuario = db.query(Usuario).filter(Usuario.id == m.usuario_id).first()
@@ -409,7 +435,7 @@ def _to_movimiento_out(db: Session, m: Movimiento) -> MovimientoOut:
         ),
         cantidad=m.cantidad,
         variacion_stock=m.variacion_stock,
-        stock_lote=lote.stock,
+        stock_lote=stock_lote if stock_lote is not None else lote.stock,
         usuario=UsuarioResumenMov(id=usuario.id, nombre_completo=usuario.nombre_completo),
         fecha_hora=m.fecha_hora,
         documento_respaldo=m.documento_respaldo,
@@ -417,3 +443,71 @@ def _to_movimiento_out(db: Session, m: Movimiento) -> MovimientoOut:
         movimiento_original_id=m.movimiento_original_id,
         ajuste_id=ajuste.id if ajuste else None,
     )
+
+
+# ---------------------------------------------------------------------------
+# RF-09: Historial de movimientos
+# ---------------------------------------------------------------------------
+
+_POR_PAGINA_HISTORIAL = 20
+
+
+def get_movimientos(
+    db: Session,
+    producto_id: int | None = None,
+    lote_id: int | None = None,
+    desde: date | None = None,
+    hasta: date | None = None,
+    usuario_id: int | None = None,
+    tipo: TipoMovimiento | None = None,
+    pagina: int = 1,
+) -> tuple[list[MovimientoOut], int]:
+    if desde is not None and hasta is not None and desde > hasta:
+        raise ErrorNegocio(
+            "PERIODO_INVALIDO",
+            "La fecha inicial no puede ser posterior a la fecha final.",
+            400,
+        )
+
+    query = db.query(Movimiento)
+
+    if producto_id is not None:
+        query = query.join(Lote, Movimiento.lote_id == Lote.id).filter(
+            Lote.producto_id == producto_id
+        )
+
+    if lote_id is not None:
+        query = query.filter(Movimiento.lote_id == lote_id)
+
+    if desde is not None:
+        dt_desde = datetime.combine(desde, time.min).replace(tzinfo=_SANTIAGO)
+        query = query.filter(Movimiento.fecha_hora >= dt_desde)
+
+    if hasta is not None:
+        dt_hasta = datetime.combine(hasta, time.max).replace(tzinfo=_SANTIAGO)
+        query = query.filter(Movimiento.fecha_hora <= dt_hasta)
+
+    if usuario_id is not None:
+        query = query.filter(Movimiento.usuario_id == usuario_id)
+
+    if tipo is not None:
+        query = query.filter(Movimiento.tipo == tipo)
+
+    query = query.order_by(Movimiento.fecha_hora.asc(), Movimiento.id.asc())
+
+    total = query.count()
+    movimientos = (
+        query.offset((pagina - 1) * _POR_PAGINA_HISTORIAL)
+        .limit(_POR_PAGINA_HISTORIAL)
+        .all()
+    )
+
+    items = [
+        _to_movimiento_out(
+            db,
+            m,
+            stock_lote=_stock_lote_historico(db, m.lote_id, m.fecha_hora, m.id),
+        )
+        for m in movimientos
+    ]
+    return items, total

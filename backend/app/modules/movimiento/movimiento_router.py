@@ -1,17 +1,20 @@
 import logging
+from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.modules.auth.auth_service import obtener_config
+from app.modules.movimiento.movimiento_model import TipoMovimiento
 from app.modules.movimiento.movimiento_schema import (
     AjusteRequest,
     EntradaRequest,
     SalidaRequest,
 )
 from app.modules.movimiento.movimiento_service import (
+    get_movimientos,
     get_movimientos_recientes,
     registrar_ajuste,
     registrar_entrada,
@@ -19,6 +22,8 @@ from app.modules.movimiento.movimiento_service import (
 )
 from app.modules.usuario.usuario_model import RolUsuario
 from app.security import SesionActual, require_rol
+
+_POR_PAGINA = 20
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +60,38 @@ def crear_salida(
     return JSONResponse(
         content=respuesta.model_dump(mode="json", by_alias=True),
         status_code=status_code,
+    )
+
+
+@router.get("/movimientos")
+def listar_movimientos(
+    sesion_usuario: tuple = Depends(require_rol(RolUsuario.jefatura)),
+    producto: int | None = Query(default=None),
+    lote: int | None = Query(default=None),
+    desde: date | None = Query(default=None),
+    hasta: date | None = Query(default=None),
+    usuario: int | None = Query(default=None),
+    tipo: TipoMovimiento | None = Query(default=None),
+    pagina: int = Query(default=1, ge=1),
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    items, total = get_movimientos(
+        db,
+        producto_id=producto,
+        lote_id=lote,
+        desde=desde,
+        hasta=hasta,
+        usuario_id=usuario,
+        tipo=tipo,
+        pagina=pagina,
+    )
+    return JSONResponse(
+        content={
+            "items": [m.model_dump(mode="json", by_alias=True) for m in items],
+            "total": total,
+            "pagina": pagina,
+            "porPagina": _POR_PAGINA,
+        }
     )
 
 
