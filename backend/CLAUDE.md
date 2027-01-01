@@ -23,7 +23,7 @@ docker compose -f ../docker-compose.yml up -d db   # base de datos
 pip install -r requirements.txt
 alembic upgrade head                     # migraciones
 python -m app.seed                       # datos de prueba
-uvicorn app.main:app --reload            # API en http://localhost:8000 (docs en /docs)
+uvicorn app.main:app --reload --host 127.0.0.1   # API en http://127.0.0.1:8000 (docs en /docs)
 pytest                                   # todas las pruebas
 pytest tests/test_entradas.py -x         # un archivo
 ruff check . && ruff format .            # lint y formato
