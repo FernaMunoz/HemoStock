@@ -151,6 +151,18 @@ def actualizar_producto(
     return _to_producto_out(db, producto, config)
 
 
+def actualizar_stock_minimo(
+    db: Session, producto_id: int, stock_minimo: int
+) -> ProductoOut:
+    producto = db.query(Producto).filter(Producto.id == producto_id).first()
+    if producto is None:
+        raise ErrorNegocio("NO_ENCONTRADO", "No se encontró el producto.", 404)
+    producto.stock_minimo = stock_minimo
+    db.flush()
+    config = obtener_config(db)
+    return _to_producto_out(db, producto, config)
+
+
 def get_lotes_producto(
     db: Session, producto_id: int, incluir_vencidos: bool
 ) -> LotesProductoResponse:

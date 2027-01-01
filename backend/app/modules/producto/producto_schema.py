@@ -63,3 +63,14 @@ class ProductoUpdate(BaseSchema):
 class LotesProductoResponse(BaseSchema):
     producto: ProductoOut
     lotes: list[LoteOut]
+
+
+class StockMinimoUpdate(BaseSchema):
+    stock_minimo: int
+
+    @field_validator("stock_minimo")
+    @classmethod
+    def stock_no_negativo(cls, v: int) -> int:
+        if v < 0:
+            raise ValueError("El stock mínimo debe ser 0 o mayor.")
+        return v

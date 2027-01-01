@@ -7,9 +7,11 @@ from app.modules.producto.producto_schema import (
     ProductoCreate,
     ProductoOut,
     ProductoUpdate,
+    StockMinimoUpdate,
 )
 from app.modules.producto.producto_service import (
     actualizar_producto,
+    actualizar_stock_minimo,
     buscar_por_codigo,
     crear_producto,
     get_lotes_producto,
@@ -51,6 +53,23 @@ def put_producto(
     _, usuario = sesion_usuario
     resultado = actualizar_producto(db, producto_id, datos, usuario)
     db.commit()
+    return resultado
+
+
+@router.put("/productos/{producto_id}/stock-minimo", response_model=ProductoOut)
+def put_stock_minimo(
+    producto_id: int,
+    datos: StockMinimoUpdate,
+    sesion_usuario: tuple = Depends(require_rol(RolUsuario.jefatura)),
+    db: Session = Depends(get_db),
+) -> ProductoOut:
+    from app.modules.alerta.alerta_service import recalcular_alertas_producto
+    from app.modules.producto.producto_model import Producto as _Producto
+    resultado = actualizar_stock_minimo(db, producto_id, datos.stock_minimo)
+    db.commit()
+    prod = db.query(_Producto).filter(_Producto.id == producto_id).first()
+    if prod:
+        recalcular_alertas_producto(prod.codigo_barras)
     return resultado
 
 
