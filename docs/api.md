@@ -1,6 +1,6 @@
 # Contrato de la API de HemoStock
 
-Versión 1.0 · Basado en la sección 4.2 de la especificación de interfaces y en los RF del SRS.
+Versión 1.1 (propuesta) · Basado en la sección 4.2 de la especificación de interfaces y en los RF del SRS.
 
 Este documento es el acuerdo entre el frontend y el backend. Las dos partes deben respetarlo tal cual. Si hay que cambiarlo, el cambio va en un pull request propio que aprueban las dos.
 
@@ -29,7 +29,8 @@ Este documento es el acuerdo entre el frontend y el backend. Las dos partes debe
 - `POST /auth/login` crea la sesión y responde con la cookie `hemostock_sesion` (`HttpOnly`, `SameSite=Lax` y `Secure` en producción).
 - El frontend no lee la cookie, porque es `HttpOnly`: solo debe enviar cada solicitud con `credentials: "include"`.
 - Todas las rutas, salvo `POST /auth/login`, requieren sesión.
-- La sesión expira tras **15 minutos sin actividad**. Cada solicitud válida renueva el plazo.
+- La sesión expira tras **15 minutos sin actividad**. Cada solicitud válida renueva el plazo, salvo las automáticas.
+- Las solicitudes que el frontend hace solo, sin una acción del usuario (como consultar las alertas cada 60 segundos), llevan el encabezado `X-Consulta-Automatica: true`. El backend las responde igual, pero **no renueva la sesión**; si no, una pantalla abierta nunca expiraría.
 
 ### 1.2 Roles y tipos de producto
 
@@ -139,13 +140,15 @@ Algunos errores incluyen un objeto `detalle` con datos extra. Se indica en cada 
   "stockMinimo": 5,
   "stockDisponible": 30,
   "estado": "disponible",
+  "estados": ["disponible"],
   "activo": true
 }
 ```
 
 - `stockMinimo` es `null` mientras la jefatura no lo configure.
 - `stockDisponible` suma solo los lotes no vencidos.
-- `estado` puede ser `disponible`, `stock_bajo`, `por_vencer` o `vencido`.
+- `estados` trae **todas** las condiciones que cumple el producto, en este orden: `vencido`, `por_vencer`, `stock_bajo`. Si no cumple ninguna, trae solo `disponible`.
+- `estado` es la principal, es decir, la primera de `estados`.
 
 **Lote**
 ```json
@@ -177,12 +180,14 @@ Algunos errores incluyen un objeto `detalle` con datos extra. Se indica en cada 
   "fechaHora": "2026-12-21T10:42:05-03:00",
   "documentoRespaldo": "FAC-55821",
   "motivo": null,
+  "comentario": null,
   "movimientoOriginalId": null,
   "ajusteId": null
 }
 ```
 
 - `tipo` puede ser `entrada`, `uso`, `baja` o `ajuste`.
+- `comentario` es el texto opcional que se escribe al registrar una baja.
 - `variacionStock` tiene signo: `+` suma y `-` resta.
 - `stockLote` es el stock del lote después de este movimiento.
 - `ajusteId` es el id del ajuste que corrigió este movimiento, si existe.
@@ -285,6 +290,14 @@ Esta ruta **no** revisa si el tipo del producto corresponde al rol, para que cua
 ```
 
 **Errores:** `404 NO_ENCONTRADO`.
+
+### `GET /productos/{id}/movimientos?pagina=1` (RF-12)
+
+**Rol:** TENS y TM, solo productos de su tipo. Es el historial del producto, para elegir el movimiento que se va a corregir, aunque lo haya registrado otra persona. La jefatura usa `GET /movimientos`.
+
+**200:** lista paginada de objetos Movimiento, del más reciente al más antiguo.
+
+**Errores:** `403 SIN_PERMISO`, `403 TIPO_NO_PERMITIDO`, `404 NO_ENCONTRADO`.
 
 ---
 
@@ -404,6 +417,7 @@ Esta ruta **no** revisa si el tipo del producto corresponde al rol, para que cua
 
 **Parámetros (todos opcionales):**
 - `producto` (id) y `lote` (id).
+- `codigoLote`: código del lote tal como aparece en el envase, sin distinguir mayúsculas. Si varios productos tienen un lote con ese código, los incluye todos.
 - `desde` y `hasta` (fechas).
 - `usuario` (id).
 - `tipo`: `entrada`, `uso`, `baja` o `ajuste`.
@@ -415,7 +429,7 @@ Esta ruta **no** revisa si el tipo del producto corresponde al rol, para que cua
 
 ### `GET /movimientos/recientes`
 
-**Rol:** TENS y TM. Lista los últimos 20 movimientos que registró el usuario de la sesión. La pantalla de ajuste la usa para elegir el movimiento que se va a corregir.
+**Rol:** TENS y TM. Lista los últimos 20 movimientos que registró el usuario de la sesión. La pantalla de ajuste la usa como acceso rápido; para los demás movimientos, usa `GET /productos/{id}/movimientos`.
 
 **200:** `{ "items": [ { ...Movimiento } ] }`.
 
@@ -431,17 +445,19 @@ Esta ruta **no** revisa si el tipo del producto corresponde al rol, para que cua
 
 | Parámetro | Valores | Valor por defecto |
 |---|---|---|
-| `q` | Texto de búsqueda en nombre o código, de mínimo 2 caracteres | — |
+| `q` | Texto de búsqueda en nombre, código de barras o código de un lote con stock, de mínimo 2 caracteres | — |
 | `tipo` | `insumo` o `reactivo` | todos |
-| `estado` | `disponible`, `stock_bajo`, `por_vencer` o `vencido` | todos |
+| `estado` | `disponible`, `stock_bajo`, `por_vencer` o `vencido`. Incluye los productos que tienen ese valor en `estados` | todos |
+| `venceDesde` y `venceHasta` | Fechas, ambas incluidas. Productos con algún lote con stock que vence en ese rango; se puede enviar solo una | — |
+| `activo` | `true` o `false`. Con `false`, lista los productos desactivados, para poder reactivarlos | `true` |
 | `orden` | `nombre`, `stockDisponible` o `proximoVencimiento`; con `-` delante es descendente (`-stockDisponible`) | `nombre` |
 | `pagina` | número | 1 |
 
-**200:** lista paginada. Cada ítem es un objeto Producto con un campo extra, `proximoVencimiento` (fecha o `null`). Solo incluye productos activos.
+**200:** lista paginada. Cada ítem es un objeto Producto con un campo extra, `proximoVencimiento` (fecha o `null`).
 
 Para ver el detalle de los lotes de un producto, se usa `GET /productos/{id}/lotes?incluirVencidos=true`.
 
-**Errores:** `400 DATO_INVALIDO`, si `q` tiene menos de 2 caracteres.
+**Errores:** `400 DATO_INVALIDO`, si `q` tiene menos de 2 caracteres o `estado` no es válido; `400 PERIODO_INVALIDO`, si `venceDesde` es posterior a `venceHasta`.
 
 ---
 
@@ -454,6 +470,7 @@ Para ver el detalle de los lotes de un producto, se usa `GET /productos/{id}/lot
 **Parámetros (opcionales):**
 - `activa`: por defecto `true`.
 - `tipo`: `stock_bajo`, `proximo_vencimiento` o `vencido`.
+- `tipoProducto`: `insumo` o `reactivo`. Le sirve a la jefatura, que ve las alertas de ambos.
 - `pagina`.
 
 **200:**
@@ -484,7 +501,7 @@ Para ver el detalle de los lotes de un producto, se usa `GET /productos/{id}/lot
 
 En las alertas de vencimiento, `lote` trae `{ id, codigoLote, fechaVencimiento, stock }` y `diasRestantes` tiene un valor.
 
-`total` es el número del contador del menú. El frontend lo consulta al cargar cada pantalla y cada 60 segundos.
+`resumen` cuenta todas las alertas activas del rol, sin aplicar los filtros. Sin filtros, `total` es el número del contador del menú. El frontend lo consulta al cargar cada pantalla y cada 60 segundos; estas últimas consultas llevan `X-Consulta-Automatica: true` (sección 1.1).
 
 ### `PATCH /alertas/{id}/revisada`
 
@@ -641,6 +658,7 @@ La lista nunca incluye la contraseña, y del id de tarjeta solo indica si el usu
 | `GET /productos?codigo=` | RF-01, RF-02 | todos |
 | `POST /productos` · `PUT /productos/{id}` | RF-06 | TENS, TM |
 | `GET /productos/{id}/lotes` | RF-02, RF-08 | todos |
+| `GET /productos/{id}/movimientos` | RF-12 | TENS, TM |
 | `PUT /productos/{id}/stock-minimo` | RF-11 | jefatura |
 | `POST /movimientos/entradas` | RF-01 | TENS, TM |
 | `POST /movimientos/salidas` | RF-02 | TENS, TM |
@@ -658,3 +676,4 @@ La lista nunca incluye la contraseña, y del id de tarjeta solo indica si el usu
 | Versión | Fecha | Cambio | Aprobado por |
 |---|---|---|---|
 | 1.0 | 29/12/2026 | Versión inicial, a partir de la sección 4.2 de la especificación de interfaces | |
+| 1.1 | 02/01/2027 | Propuesta para cumplir el SRS: `estados` y filtros por lote y vencimiento (RF-08), historial del producto (RF-12), `codigoLote` (RF-09), `tipoProducto` en alertas (RF-03), productos inactivos (RF-06), `comentario` de las bajas (RF-02) y consultas automáticas que no renuevan la sesión (RF-04). No quita ni renombra campos | Pendiente |
