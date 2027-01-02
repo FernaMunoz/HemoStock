@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { createEvent, fireEvent, render } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
 
@@ -22,6 +22,21 @@ export const error = (estado: number, codigo: string, mensaje: string): Respuest
   { error: codigo, mensaje },
 ];
 const SIN_SESION = error(401, "NO_AUTENTICADO", "No hay sesión activa.");
+
+/**
+ * Lector de código de barras: escribe en el campo enfocado y termina con Enter. La hora de
+ * cada tecla es fija, para que la prueba no dependa de la velocidad del equipo.
+ */
+export function leerConLector(codigo: string) {
+  const inicio = performance.now();
+  [...codigo, "Enter"].forEach((key, i) => {
+    const campo = document.activeElement as HTMLInputElement;
+    const tecla = createEvent.keyDown(campo, { key });
+    Object.defineProperty(tecla, "timeStamp", { value: inicio + i * 5 });
+    if (fireEvent(campo, tecla) && key !== "Enter")
+      fireEvent.change(campo, { target: { value: campo.value + key } });
+  });
+}
 
 /** Abre la aplicación con una API simulada. Las respuestas se pueden cambiar en la prueba. */
 export function abrir(cambios: Record<string, Respuesta> = {}, ruta = "/") {

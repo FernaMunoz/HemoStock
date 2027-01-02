@@ -45,6 +45,7 @@ export interface Lote {
   fechaVencimiento: string;
   stock: number;
   diasRestantes: number;
+  estado: Exclude<EstadoProducto, "stock_bajo">;
   sugerido: boolean;
 }
 
@@ -55,4 +56,20 @@ export interface MovimientoGuardado {
   stockLote: number;
   stockDisponible: number;
   advertencias: { codigo: string; mensaje: string }[];
+}
+
+export type EstadoProducto = "disponible" | "stock_bajo" | "por_vencer" | "vencido";
+
+export interface ProductoInventario extends Producto {
+  /** Todas las condiciones que cumple, de la más a la menos urgente. */
+  estados: EstadoProducto[];
+  proximoVencimiento: string | null;
+  loteProximo: string | null;
+}
+
+export interface Lista<T> {
+  items: T[];
+  total: number;
+  pagina: number;
+  porPagina: number;
 }

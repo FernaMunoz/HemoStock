@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 
 import { mostrarFecha } from "../formato";
-import { abrir, error, sesionDe } from "./abrir";
+import { abrir, error, leerConLector, sesionDe } from "./abrir";
 import type { Respuesta } from "./abrir";
 
 const GUANTES = {
@@ -177,7 +177,7 @@ test("leer otra vez el mismo código pregunta si es una unidad adicional", async
   await abrirEntrada();
   await leerCodigo();
   await waitFor(() => expect(campo(/^Lote/)).toHaveFocus());
-  await leerCodigo();
+  leerConLector(GUANTES.codigoBarras);
   expect(screen.getByRole("dialog", { name: "Leyó el mismo código dos veces" })).toBeVisible();
   await enDialogo("Sí, sumar 1");
   expect(campo(/^Cantidad/)).toHaveValue("2");
@@ -188,7 +188,7 @@ test("leer el lote con el lector pasa al campo siguiente", async () => {
   await abrirEntrada();
   await leerCodigo();
   await waitFor(() => expect(campo(/^Lote/)).toHaveFocus());
-  await userEvent.keyboard("L2026-0417{Enter}");
+  leerConLector("L2026-0417");
   expect(campo(/^Lote/)).toHaveValue("L2026-0417");
   expect(campo(/Fecha de vencimiento/)).toHaveFocus();
 });

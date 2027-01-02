@@ -5,7 +5,7 @@ const PAUSA_MAXIMA_MS = 50;
 const LARGO_MINIMO = 4;
 
 /**
- * Reconoce la lectura de una tarjeta. El lector escribe como un teclado y termina con
+ * Reconoce la lectura de una tarjeta o de un código de barras. El lector escribe como un teclado y termina con
  * Enter, pero mucho más rápido que una persona. Devuelve el código leído, o `null`.
  */
 export function useLectura() {

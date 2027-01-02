@@ -5,6 +5,7 @@ import { Marco } from "./componentes/Marco";
 import { Mensaje } from "./componentes/Mensaje";
 import { MENU } from "./menu";
 import { Entrada } from "./pantallas/Entrada";
+import { Inventario } from "./pantallas/Inventario";
 import { Ingreso } from "./pantallas/Ingreso";
 import { Inicio } from "./pantallas/Inicio";
 import { useSesion } from "./sesion/Sesion";
@@ -13,6 +14,7 @@ import { useSesion } from "./sesion/Sesion";
 const PANTALLAS: Record<string, JSX.Element> = {
   "/": <Inicio />,
   "/entrada": <Entrada />,
+  "/inventario": <Inventario />,
 };
 
 export function App() {
