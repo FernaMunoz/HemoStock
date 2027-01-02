@@ -20,9 +20,7 @@ Sistema web de inventario de insumos y reactivos para el Servicio de Medicina Tr
 
 ### Requisitos funcionales
 
-Todos se comprobaron con pruebas automáticas (pytest) contra PostgreSQL 16. Los archivos están en `backend/tests/`. Además, `test_revision_srs.py` cubre las diferencias encontradas al comparar cada tabla de excepciones del SRS con la API.
-
-**Por aclarar en el SRS:** el RF-08 suma al stock los lotes vencidos y el RF-03 no. La API sigue al RF-03.
+Todos se comprobaron con pruebas automáticas (pytest) contra PostgreSQL 16. Los archivos están en `backend/tests/`. Además, `test_revision_srs.py` cubre las diferencias encontradas al comparar cada tabla de excepciones del SRS con la API. `test_srs.py` recorre los 12 RF en orden y sirve como revisión antes de cada entrega: `pytest tests/test_srs.py -v`, desde `backend/`.
 
 | ID | Requisito | Backend | Frontend | Cómo se comprobó | Qué falta en el backend |
 |---|---|---|---|---|---|
@@ -39,6 +37,28 @@ Todos se comprobaron con pruebas automáticas (pytest) contra PostgreSQL 16. Los
 | RF-11 | Configurar parámetros de alerta | ✅ | ⬜ | `test_configuracion.py`, `test_correcciones.py`: rangos, productos pendientes y cambio de hora sin reiniciar | — |
 | RF-12 | Registrar ajuste de movimiento | ✅ | ⬜ | `test_ajustes.py`, `test_contrato_1_1.py`: entrada, uso, ajuste repetido, motivo, stock negativo e historial del producto | — |
 
+### Decisión sobre el RF-08: qué stock se muestra
+
+**Contradicción en el SRS (rev. 2.7).** El RF-08 calcula el stock de un producto sumando todos sus lotes, incluso los vencidos. El RF-03 suma solo los no vencidos.
+
+**Decisión.** El inventario (RF-08) muestra el **stock disponible**, que es la suma de los lotes no vencidos, igual que en el RF-03. Un producto tiene «stock bajo» si ese stock es igual o menor que su mínimo. Los lotes vencidos que aún tienen stock se ven en el detalle del producto, hasta que se dan de baja.
+
+**Justificación.** Un producto vencido no se puede usar, así que contarlo ocultaría un quiebre de stock. Por ejemplo, con un mínimo de 5, 3 frascos vigentes y 10 vencidos:
+
+| Regla | Stock | ¿Avisa stock bajo? |
+|---|---|---|
+| Sumar todos los lotes | 13 | No, aunque solo quedan 3 utilizables |
+| Sumar solo los no vencidos (elegida) | 3 | Sí |
+
+Además, así el inventario y las alertas muestran siempre el mismo valor.
+
+**Pendiente.** Corregir el texto del RF-08 en la próxima revisión del SRS: cambiar «stock total» por «stock disponible» y su fórmula por «Σ stock de cada lote no vencido».
+
+### Otras decisiones donde el SRS no es explícito
+
+- **RF-03, alerta revisada que después vence:** la alerta pasa a «vencido» y vuelve a quedar sin revisar, porque es una situación nueva y más grave. La revisión anterior queda en el registro de actividad.
+- **RF-08, columna «lote» de la lista:** un producto puede tener varios lotes, así que se muestra el no vencido que vence primero. Los demás están en el detalle del producto.
+
 ### Requisitos no funcionales
 
 | ID | Requisito | Estado | Qué se comprobó y cómo | Qué falta |
@@ -53,7 +73,7 @@ Todos se comprobaron con pruebas automáticas (pytest) contra PostgreSQL 16. Los
 
 ### Repetir las pruebas
 
-Última ejecución: **236 pruebas aprobadas, 0 fallidas** (02/01/2027, Python 3.13, Windows 11).
+Última ejecución: **282 pruebas aprobadas, 0 fallidas** (02/01/2027, Python 3.13, Windows 11).
 
 ```bash
 docker compose up -d db
