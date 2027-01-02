@@ -832,8 +832,16 @@ form.busqueda {
   color: var(--texto);
 }
 
-.resumen .tarjeta:hover {
+.resumen a.tarjeta:hover {
   background: var(--fondo);
+}
+
+.resumen-indicador {
+  color: var(--azul);
+}
+
+.reporte-estado {
+  margin-top: 16px;
 }
 
 .urgentes {

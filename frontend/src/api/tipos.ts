@@ -115,3 +115,20 @@ export interface UsuarioRegistrado extends Usuario {
   tieneTarjeta: boolean;
   activo: boolean;
 }
+
+export interface ProductoReporte {
+  producto: Pick<Producto, "id" | "nombre" | "tipo" | "unidadMedida">;
+  entradas: number;
+  usos: number;
+  bajas: number;
+  /** Usos corregidos por sus ajustes. Puede ser negativo. */
+  consumo: number;
+  stockActual: number;
+  stockMinimo: number | null;
+}
+
+export interface Reporte {
+  periodo: { desde: string; hasta: string };
+  indicadores: { movimientos: number; productosBajoMinimo: number; unidadesDadasDeBaja: number };
+  productos: ProductoReporte[];
+}

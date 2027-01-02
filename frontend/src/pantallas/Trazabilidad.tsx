@@ -3,13 +3,8 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useLocation } from "react-router";
 
-import { api, mensajeDe } from "../api/cliente";
-import type {
-  Lista,
-  Movimiento,
-  Producto,
-  UsuarioRegistrado,
-} from "../api/tipos";
+import { api, mensajeDe, traerTodos } from "../api/cliente";
+import type { Lista, Movimiento, Producto, UsuarioRegistrado } from "../api/tipos";
 import { Campo } from "../componentes/Campo";
 import { formatearFechaHora } from "../componentes/Marco";
 import { Mensaje } from "../componentes/Mensaje";
@@ -38,16 +33,6 @@ export interface Criterio {
 
 const SIN_FILTROS = { desde: "", hasta: "", usuario: "", tipo: "" };
 
-/** Trae todas las páginas: la lista de funcionarios es corta. */
-async function traerUsuarios() {
-  const todos: UsuarioRegistrado[] = [];
-  for (let pagina = 1; ; pagina++) {
-    const { items, total } = await api.get<Lista<UsuarioRegistrado>>(`/usuarios?pagina=${pagina}`);
-    todos.push(...items);
-    if (items.length === 0 || todos.length >= total) return todos;
-  }
-}
-
 /** RF-09: historial de movimientos, con el stock del lote después de cada uno. */
 export function Trazabilidad() {
   const [criterio, setCriterio] = useState<Criterio | null>(useLocation().state?.criterio ?? null);
@@ -72,7 +57,7 @@ export function Trazabilidad() {
 
   useEffect(() => {
     // Sin la lista de funcionarios, la consulta sigue funcionando con los demás filtros
-    traerUsuarios().then(setUsuarios, () => {});
+    traerTodos<UsuarioRegistrado>("/usuarios").then(setUsuarios, () => {});
   }, [vez]);
 
   const consulta = new URLSearchParams();
