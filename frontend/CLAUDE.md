@@ -22,7 +22,8 @@ En desarrollo, Vite reenvía `/api` al backend. Para usar otra dirección, defin
 - `src/api/`: `cliente.ts` es el único lugar que usa `fetch`; `tipos.ts` tiene los formatos de `api.md`.
 - `src/sesion/`: sesión actual, ingreso, salida y lectura de la tarjeta.
 - `src/menu.ts`: opciones del menú y roles que las ven.
-- `src/componentes/`: piezas comunes (`Marco`, `Mensaje`, `Campo`, `Dialogo`, `Estado`).
+- `src/componentes/`: piezas comunes (`Marco`, `Mensaje`, `Campo`, `Dialogo`, `Estado`, `BuscarProducto`).
+- `src/registro.ts`: lo que comparten las pantallas que registran movimientos.
 - `src/pantallas/`: una por pantalla. Se conectan en `PANTALLAS`, dentro de `App.tsx`.
 - `src/estilos.css`: colores como variables. No escribas códigos de color en otro lugar.
 

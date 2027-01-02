@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import type { KeyboardEvent } from "react";
 
-const PAUSA_MAXIMA_MS = 50;
+export const PAUSA_MAXIMA_MS = 50;
 const LARGO_MINIMO = 4;
 
 /**

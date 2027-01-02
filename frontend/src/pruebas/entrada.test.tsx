@@ -21,6 +21,8 @@ const BUSCAR = `GET /api/productos?codigo=${GUANTES.codigoBarras}`;
 const GUARDAR = "POST /api/movimientos/entradas";
 const GUARDADO = { producto: GUANTES.nombre, lote: "L-1", stockLote: 30, advertencias: [] };
 
+const NO_EXISTE = error(404, "PRODUCTO_NO_ENCONTRADO", "No se encontró un producto.");
+
 const enDias = (dias: number) =>
   mostrarFecha(new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10));
 
@@ -29,7 +31,7 @@ async function abrirEntrada(cambios: Record<string, Respuesta> = {}) {
     {
       "GET /api/auth/me": [200, sesionDe("tens")],
       [BUSCAR]: [200, GUANTES],
-      "GET /api/productos/7/lotes?incluirVencidos=true": [200, { lotes: [LOTE] }],
+      "GET /api/productos/7/lotes?incluirVencidos=true": [200, { producto: GUANTES, lotes: [LOTE] }],
       [GUARDAR]: [201, GUARDADO],
       ...cambios,
     },
@@ -40,7 +42,7 @@ async function abrirEntrada(cambios: Record<string, Respuesta> = {}) {
 }
 
 const campo = (etiqueta: RegExp) => screen.getByLabelText(etiqueta, { selector: "input" });
-const leerCodigo = () => userEvent.keyboard(`${GUANTES.codigoBarras}{Enter}`);
+const leerCodigo = async () => leerConLector(GUANTES.codigoBarras);
 
 async function completar(vencimiento = enDias(400)) {
   await leerCodigo();
@@ -114,6 +116,28 @@ test("advierte el vencimiento cercano antes de confirmar", async () => {
   expect(dialogo.getByText(/dentro del plazo de aviso/)).toBeInTheDocument();
 });
 
+test("sin lector: busca por nombre, solo entre los productos de su tipo", async () => {
+  await abrirEntrada({
+    "GET /api/productos?codigo=guan": NO_EXISTE,
+    "GET /api/inventario?q=guan&tipo=insumo": [200, { items: [GUANTES], total: 1, pagina: 1, porPagina: 20 }],
+  });
+  await userEvent.type(campo(/Código de barras/), "guan");
+  await userEvent.click(screen.getByRole("button", { name: "Buscar" }));
+  expect(await screen.findByRole("button", { name: /registrar el código «guan»/ })).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: /Guantes talla M/ }));
+  await waitFor(() => expect(campo(/^Lote/)).toHaveFocus());
+  expect(campo(/Código de barras/)).toHaveValue(GUANTES.codigoBarras);
+});
+
+test("una lectura con el resumen abierto no confirma el registro", async () => {
+  const { llamadas } = await abrirEntrada();
+  await completar();
+  await confirmar();
+  leerConLector(GUANTES.codigoBarras);
+  expect(screen.getByRole("dialog")).toBeVisible();
+  expect(llamadas(GUARDAR)).toHaveLength(0);
+});
+
 test("producto de otro tipo: informa qué rol puede ingresarlo", async () => {
   await abrirEntrada({ [BUSCAR]: [200, { ...GUANTES, tipo: "reactivo" }] });
   await leerCodigo();
@@ -122,8 +146,6 @@ test("producto de otro tipo: informa qué rol puede ingresarlo", async () => {
   );
   expect(campo(/^Lote/)).toBeDisabled();
 });
-
-const NO_EXISTE = error(404, "PRODUCTO_NO_ENCONTRADO", "No se encontró un producto.");
 
 test("código nuevo: registra el producto y continúa con la entrada", async () => {
   const { enviado } = await abrirEntrada({

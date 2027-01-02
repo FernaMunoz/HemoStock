@@ -1,16 +1,23 @@
-import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { useOutletContext } from "react-router";
 
-import { api, ErrorApi, esSinConexion, mensajeDe } from "../api/cliente";
+import { api, ErrorApi, mensajeDe } from "../api/cliente";
 import type { Lote, MovimientoGuardado, Producto } from "../api/tipos";
+import { BuscarProducto, type ControlBuscador } from "../componentes/BuscarProducto";
 import { Campo } from "../componentes/Campo";
 import { Dialogo } from "../componentes/Dialogo";
 import type { ContextoMarco } from "../componentes/Marco";
 import { Mensaje } from "../componentes/Mensaje";
 import { diasHasta, leerFecha, mostrarCantidad, mostrarFecha, NOMBRE_TIPO } from "../formato";
 import { TIPO_DEL_ROL } from "../menu";
+import {
+  mensajeAlGuardar,
+  revisarCantidad,
+  useEnfocarDespues,
+  useIdCliente,
+  useMensaje,
+} from "../registro";
 import { useSesion } from "../sesion/Sesion";
 import { useLectura } from "../sesion/useLectura";
 import { NuevoProducto } from "./NuevoProducto";
@@ -19,8 +26,6 @@ const VACIO = { lote: "", fechaVencimiento: "", cantidad: "", documentoRespaldo:
 type Datos = typeof VACIO;
 type NombreCampo = keyof Datos;
 const CAMPOS = Object.keys(VACIO) as NombreCampo[];
-
-const CANTIDAD_MAXIMA = 1_000_000;
 
 function revisarCodigo(valor: string, vacio: string) {
   if (!valor.trim()) return vacio;
@@ -37,11 +42,7 @@ const REVISAR: Record<NombreCampo, (valor: string) => string | undefined> = {
     if (!fecha) return "La fecha no es válida. Use el formato dd/mm/aaaa.";
     if (diasHasta(fecha) <= 0) return "No se puede ingresar un producto vencido. Revise la fecha.";
   },
-  cantidad: (v) => {
-    if (!/^\d+$/.test(v.trim()) || Number(v) === 0)
-      return "La cantidad debe ser un número entero mayor que cero.";
-    if (Number(v) > CANTIDAD_MAXIMA) return "La cantidad máxima es 1.000.000.";
-  },
+  cantidad: revisarCantidad,
   documentoRespaldo: (v) => revisarCodigo(v, "Ingrese el número de la factura o guía de despacho."),
 };
 
@@ -52,45 +53,23 @@ export function Entrada() {
   const plazo = sesion!.configuracion.plazoAvisoDias;
   const tipoPropio = TIPO_DEL_ROL[sesion!.usuario.rol]!; // la jefatura no llega a esta pantalla
 
-  const [codigo, setCodigo] = useState("");
-  const [buscando, setBuscando] = useState(false);
+  const [codigoNuevo, setCodigoNuevo] = useState("");
   const [producto, setProducto] = useState<Producto | null>(null);
   const [lotes, setLotes] = useState<Lote[]>([]);
   const [datos, setDatos] = useState(VACIO);
   const [errores, setErrores] = useState<Partial<Datos>>({});
-  const [errorCodigo, setErrorCodigo] = useState<string>();
-  const [mensaje, setMensaje] = useState<{ tipo: "exito" | "error"; texto: string } | null>(null);
+  const [mensaje, setMensaje] = useMensaje();
   const [dialogo, setDialogo] = useState<"nuevo" | "repetido" | "resumen" | null>(null);
   const [guardando, setGuardando] = useState(false);
 
-  const campoCodigo = useRef<HTMLInputElement>(null);
+  const buscador = useRef<ControlBuscador>(null);
   const campos = useRef<Partial<Record<NombreCampo, HTMLInputElement | null>>>({});
-  const busqueda = useRef(0);
   const ultima = useRef<string | null>(null); // producto y lote del último registro
-  const intento = useRef<{ datos: string; idCliente: string } | null>(null);
+  const idCliente = useIdCliente();
+  const enfocarDespues = useEnfocarDespues(dialogo !== null);
   const leer = useLectura();
 
-  useEffect(() => campoCodigo.current?.focus(), []);
-
-  useEffect(() => {
-    if (mensaje?.tipo !== "exito") return;
-    const reloj = setTimeout(() => setMensaje(null), 5000);
-    return () => clearTimeout(reloj);
-  }, [mensaje]);
-
-  // Con un diálogo abierto o los campos desactivados no se puede enfocar: se hace después
-  // de dibujar la pantalla ya actualizada.
-  const pendiente = useRef<(() => void) | null>(null);
-  const [, redibujar] = useState(0);
-  const enfocarDespues = (enfocar: () => void) => {
-    pendiente.current = enfocar;
-    redibujar((n) => n + 1);
-  };
-  useEffect(() => {
-    if (dialogo !== null || !pendiente.current) return;
-    pendiente.current();
-    pendiente.current = null;
-  });
+  useEffect(() => buscador.current?.enfocar(), []);
 
   const fecha = leerFecha(datos.fechaVencimiento);
   const cantidad = REVISAR.cantidad(datos.cantidad) ? null : Number(datos.cantidad);
@@ -101,17 +80,14 @@ export function Entrada() {
     producto !== null && ultima.current === `${producto.id}|${datos.lote.trim()}`;
 
   function limpiar() {
-    busqueda.current++;
-    setCodigo("");
-    setBuscando(false);
+    buscador.current?.limpiar();
     setProducto(null);
     setLotes([]);
     setDatos(VACIO);
     setErrores({});
-    setErrorCodigo(undefined);
     setDialogo(null);
-    intento.current = null;
-    enfocarDespues(() => campoCodigo.current?.focus());
+    idCliente.olvidar();
+    enfocarDespues(() => buscador.current?.enfocar());
   }
 
   function cancelar() {
@@ -123,48 +99,6 @@ export function Entrada() {
     setLotes(lotesActuales);
     setProducto(encontrado);
     enfocarDespues(() => campos.current.lote?.focus());
-  }
-
-  const rechazarTipo = () => {
-    setErrorCodigo(
-      tipoPropio === "insumo"
-        ? "Este producto es un reactivo: solo lo puede ingresar un tecnólogo médico."
-        : "Este producto es un insumo: solo lo puede ingresar un TENS.",
-    );
-    enfocarDespues(() => campoCodigo.current?.select());
-  };
-
-  async function buscar(evento: FormEvent) {
-    evento.preventDefault();
-    const buscado = codigo.trim();
-    setMensaje(null);
-    if (!buscado) {
-      setErrorCodigo("Lea o escriba el código de barras.");
-      return;
-    }
-    const numero = ++busqueda.current;
-    setErrorCodigo(undefined);
-    setBuscando(true);
-    try {
-      const encontrado = await api.get<Producto>(
-        `/productos?codigo=${encodeURIComponent(buscado)}`,
-      );
-      if (numero !== busqueda.current) return;
-      if (encontrado.tipo !== tipoPropio) return rechazarTipo();
-      const { lotes: actuales } = await api.get<{ lotes: Lote[] }>(
-        `/productos/${encontrado.id}/lotes?incluirVencidos=true`,
-      );
-      if (numero === busqueda.current) usarProducto(encontrado, actuales);
-    } catch (e) {
-      if (numero !== busqueda.current) return;
-      if (e instanceof ErrorApi && e.codigo === "PRODUCTO_NO_ENCONTRADO") setDialogo("nuevo");
-      else {
-        setErrorCodigo(mensajeDe(e));
-        campoCodigo.current?.select();
-      }
-    } finally {
-      if (numero === busqueda.current) setBuscando(false);
-    }
   }
 
   function cambiar(nombre: NombreCampo, valor: string) {
@@ -219,16 +153,11 @@ export function Entrada() {
       cantidad: cantidad!,
       documentoRespaldo: datos.documentoRespaldo.trim(),
     };
-    // Al reintentar el mismo registro se repite el identificador, para no duplicarlo
-    const huella = JSON.stringify(cuerpo);
-    if (intento.current?.datos !== huella) {
-      intento.current = { datos: huella, idCliente: crypto.randomUUID() };
-    }
     setGuardando(true);
     try {
       const guardado = await api.post<MovimientoGuardado>("/movimientos/entradas", {
         ...cuerpo,
-        idCliente: intento.current.idCliente,
+        idCliente: idCliente.para(cuerpo),
       });
       const unidad = producto!.unidadMedida;
       ultima.current = `${producto!.id}|${cuerpo.lote}`;
@@ -249,9 +178,7 @@ export function Entrada() {
       } else {
         setMensaje({
           tipo: "error",
-          texto: esSinConexion(e)
-            ? "El registro no se completó. Verifique la conexión y confirme nuevamente: no se duplicará."
-            : mensajeDe(e),
+          texto: mensajeAlGuardar(e),
         });
       }
     } finally {
@@ -303,30 +230,20 @@ export function Entrada() {
     <div className="registro">
       <div className="tarjeta registro-formulario">
         {mensaje && <Mensaje tipo={mensaje.tipo}>{mensaje.texto}</Mensaje>}
-        <form className="busqueda" onSubmit={buscar} noValidate>
-          <Campo
-            ref={campoCodigo}
-            etiqueta="Código de barras"
-            required
-            autoComplete="off"
-            maxLength={50}
-            placeholder="Lea el código o escríbalo"
-            ayuda="Si el lector no funciona, escriba el número que está bajo las barras y presione Enter."
-            value={codigo}
-            error={errorCodigo}
-            onChange={(e) => {
-              busqueda.current++; // descarta una búsqueda en curso
-              setBuscando(false);
-              setCodigo(e.target.value);
-              setErrorCodigo(undefined);
-              setProducto(null);
-            }}
-          />
-          <button type="submit" className="boton boton-secundario" disabled={buscando}>
-            <Search size={18} aria-hidden />
-            {buscando ? "Buscando…" : "Buscar"}
-          </button>
-        </form>
+        <BuscarProducto
+          ref={buscador}
+          tipoPropio={tipoPropio}
+          accion="lo puede ingresar"
+          alEncontrar={usarProducto}
+          alCambiar={() => {
+            setProducto(null);
+            setMensaje(null);
+          }}
+          alNoExistir={(codigo) => {
+            setCodigoNuevo(codigo);
+            setDialogo("nuevo");
+          }}
+        />
 
         <form onSubmit={revisarTodo} noValidate>
           <fieldset disabled={!producto}>
@@ -389,12 +306,13 @@ export function Entrada() {
 
       {dialogo === "nuevo" && (
         <NuevoProducto
-          codigo={codigo.trim()}
+          codigo={codigoNuevo}
           tipo={tipoPropio}
           alCancelar={limpiar} // también cancela la entrada en curso (RF-06)
           alRegistrar={(registrado, nuevo) => {
             setDialogo(null);
-            if (registrado.tipo !== tipoPropio) return rechazarTipo();
+            if (registrado.tipo !== tipoPropio)
+              return enfocarDespues(() => buscador.current?.rechazarTipo(registrado.tipo));
             usarProducto(registrado, []);
             setMensaje({
               tipo: "exito",

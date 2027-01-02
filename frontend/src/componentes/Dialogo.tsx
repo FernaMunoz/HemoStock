@@ -2,6 +2,8 @@ import { LoaderCircle } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";
 import type { FormEvent, ReactNode } from "react";
 
+import { useLectura } from "../sesion/useLectura";
+
 interface Props {
   titulo: string;
   confirmar: string;
@@ -32,6 +34,7 @@ export function Dialogo({
   const botonConfirmar = useRef<HTMLButtonElement>(null);
   const botonCancelar = useRef<HTMLButtonElement>(null);
   const id = useId();
+  const leer = useLectura();
 
   // Se cierra antes de quitarla de la página: así el navegador devuelve el foco al campo anterior
   useLayoutEffect(() => {
@@ -46,6 +49,11 @@ export function Dialogo({
       ref={ventana}
       className="dialogo"
       aria-labelledby={id}
+      onKeyDown={(e) => {
+        // El Enter con que termina una lectura no debe aceptar el diálogo
+        e.stopPropagation();
+        if (leer(e)) e.preventDefault();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         if (!ocupado) alCancelar();

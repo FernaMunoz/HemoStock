@@ -7,8 +7,9 @@ import type { EstadoProducto, Lista, Lote, ProductoInventario, TipoProducto } fr
 import { Campo } from "../componentes/Campo";
 import { Estado, ESTADOS } from "../componentes/Estado";
 import { Mensaje } from "../componentes/Mensaje";
-import { leerFecha, mostrarCantidad, mostrarFecha, NOMBRE_TIPO } from "../formato";
+import { leerFecha, mostrarCantidad, mostrarFecha, mostrarPlazo, NOMBRE_TIPO } from "../formato";
 import { TIPO_DEL_ROL } from "../menu";
+import { seleccionar } from "../registro";
 import { useSesion } from "../sesion/Sesion";
 import { useLectura } from "../sesion/useLectura";
 
@@ -135,7 +136,7 @@ export function Inventario() {
     setLeido(codigo);
     quitarFiltros({ q: codigo });
     // Queda seleccionado: la próxima lectura lo reemplaza
-    requestAnimationFrame(() => campoTexto.current?.select());
+    requestAnimationFrame(() => seleccionar(campoTexto.current));
   }
 
   function quitarFiltros(cambios: Partial<Filtros> = {}) {
@@ -390,12 +391,6 @@ function Seleccion({ etiqueta, valor, alCambiar, children }: PropsSeleccion) {
   );
 }
 
-function plazo(dias: number) {
-  if (dias === 0) return "venció hoy";
-  const cuantos = `${Math.abs(dias)} ${Math.abs(dias) === 1 ? "día" : "días"}`;
-  return dias < 0 ? `venció hace ${cuantos}` : `vence en ${cuantos}`;
-}
-
 /** Lotes con stock del producto, incluidos los vencidos. */
 function Lotes({ producto }: { producto: ProductoInventario }) {
   const [lotes, setLotes] = useState<Lote[] | null>(null);
@@ -443,7 +438,7 @@ function Lotes({ producto }: { producto: ProductoInventario }) {
           <tr key={l.id}>
             <td>{l.codigoLote}</td>
             <td>
-              {mostrarFecha(l.fechaVencimiento)} <small>({plazo(l.diasRestantes)})</small>
+              {mostrarFecha(l.fechaVencimiento)} <small>({mostrarPlazo(l.diasRestantes)})</small>
             </td>
             <td className="numero">{mostrarCantidad(l.stock, producto.unidadMedida)}</td>
             <td>

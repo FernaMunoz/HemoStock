@@ -36,3 +36,10 @@ export const mostrarCantidad = (cantidad: number, unidad: UnidadMedida) =>
   `${cantidad.toLocaleString("es-CL")} ${cantidad === 1 ? unidad : PLURAL[unidad]}`;
 
 export const NOMBRE_TIPO: Record<TipoProducto, string> = { insumo: "Insumo", reactivo: "Reactivo" };
+
+/** `20` → «vence en 20 días»; `-1` → «venció hace 1 día» */
+export function mostrarPlazo(dias: number) {
+  if (dias === 0) return "venció hoy";
+  const cuantos = `${Math.abs(dias)} ${Math.abs(dias) === 1 ? "día" : "días"}`;
+  return dias < 0 ? `venció hace ${cuantos}` : `vence en ${cuantos}`;
+}
