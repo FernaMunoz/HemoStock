@@ -20,6 +20,10 @@ export function leerFecha(texto: string): string | null {
   return !Number.isNaN(fecha.getTime()) && fecha.toISOString().startsWith(iso) ? iso : null;
 }
 
+/** Primera fecha de vencimiento que todavía se puede ingresar. */
+export const manana = () =>
+  new Date(Date.parse(hoy()) + 86_400_000).toISOString().slice(0, 10);
+
 export const diasHasta = (iso: string) => (Date.parse(iso) - Date.parse(hoy())) / 86_400_000;
 
 const PLURAL: Record<UnidadMedida, string> = {

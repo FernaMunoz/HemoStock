@@ -6,10 +6,18 @@ import { api, ErrorApi, mensajeDe } from "../api/cliente";
 import type { Lote, MovimientoGuardado, Producto } from "../api/tipos";
 import { BuscarProducto, type ControlBuscador } from "../componentes/BuscarProducto";
 import { Campo } from "../componentes/Campo";
+import { CampoFecha } from "../componentes/CampoFecha";
 import { Dialogo } from "../componentes/Dialogo";
 import type { ContextoMarco } from "../componentes/Marco";
 import { Mensaje } from "../componentes/Mensaje";
-import { diasHasta, leerFecha, mostrarCantidad, mostrarFecha, NOMBRE_TIPO } from "../formato";
+import {
+  diasHasta,
+  leerFecha,
+  manana,
+  mostrarCantidad,
+  mostrarFecha,
+  NOMBRE_TIPO,
+} from "../formato";
 import { TIPO_DEL_ROL } from "../menu";
 import {
   mensajeAlGuardar,
@@ -255,10 +263,16 @@ export function Entrada() {
               ayuda="Está impreso en el envase, normalmente junto a la palabra LOT o LOTE."
               {...propiedades("lote")}
             />
-            <Campo
+            <CampoFecha
               etiqueta="Fecha de vencimiento"
-              maxLength={10}
-              placeholder="dd/mm/aaaa"
+              desde={manana()}
+              alElegir={(elegida) => {
+                cambiar("fechaVencimiento", elegida);
+                setErrores((e) => ({
+                  ...e,
+                  fechaVencimiento: elegida ? REVISAR.fechaVencimiento(elegida) : undefined,
+                }));
+              }}
               ayuda="Está en el envase, junto a VENC, EXP o un reloj de arena."
               {...propiedades("fechaVencimiento")}
             />

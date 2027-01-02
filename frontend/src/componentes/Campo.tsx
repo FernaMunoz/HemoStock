@@ -1,16 +1,18 @@
 import { forwardRef, useId } from "react";
-import type { InputHTMLAttributes } from "react";
+import type { InputHTMLAttributes, ReactNode } from "react";
 
-interface Props extends InputHTMLAttributes<HTMLInputElement> {
+export interface PropsCampo extends InputHTMLAttributes<HTMLInputElement> {
   etiqueta: string;
   error?: string;
   /** Explicación breve, en un ícono «?» junto a la etiqueta. */
   ayuda?: string;
+  /** Botón dentro del campo, a la derecha. */
+  accion?: ReactNode;
 }
 
 /** Campo con etiqueta y, si el dato es inválido, el motivo debajo. */
-export const Campo = forwardRef<HTMLInputElement, Props>(
-  ({ etiqueta, error, ayuda, required, ...resto }, ref) => {
+export const Campo = forwardRef<HTMLInputElement, PropsCampo>(
+  ({ etiqueta, error, ayuda, accion, required, ...resto }, ref) => {
     const id = useId();
     return (
       <div className="campo">
@@ -30,14 +32,17 @@ export const Campo = forwardRef<HTMLInputElement, Props>(
             </span>
           )}
         </div>
-        <input
-          {...resto}
-          id={id}
-          ref={ref}
-          aria-required={required}
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? `${id}-error` : undefined}
-        />
+        <div className={accion ? "campo-con-boton" : undefined}>
+          <input
+            {...resto}
+            id={id}
+            ref={ref}
+            aria-required={required}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? `${id}-error` : undefined}
+          />
+          {accion}
+        </div>
         {error && (
           <p className="campo-error" id={`${id}-error`}>
             {error}

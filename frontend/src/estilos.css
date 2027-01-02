@@ -192,6 +192,43 @@ button {
   visibility: visible;
 }
 
+.campo-con-boton {
+  position: relative;
+}
+
+.campo-con-boton input {
+  padding-right: 44px;
+}
+
+.campo-con-boton button {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  width: 40px;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0 7px 7px 0;
+  background: none;
+  color: var(--azul);
+  cursor: pointer;
+}
+
+.campo-con-boton button:hover:enabled {
+  background: var(--fondo);
+}
+
+/* Ocupa el lugar del campo para que el calendario se despliegue justo debajo */
+.campo-con-boton .campo-calendario {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .campo-error {
   color: var(--error);
 }
@@ -890,6 +927,11 @@ form.busqueda {
 .tabla-detalle a {
   display: inline-block;
   margin-top: 12px;
+}
+
+.acciones-fila {
+  display: inline-flex;
+  gap: 8px;
 }
 
 .boton-corto {
