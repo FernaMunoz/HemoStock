@@ -8,6 +8,7 @@ import { Mensaje } from "../componentes/Mensaje";
 import { Periodo, type ControlPeriodo } from "../componentes/Periodo";
 import { Encabezado, Seleccion, type Columna } from "../componentes/Tabla";
 import { mostrarCantidad, mostrarFecha, NOMBRE_TIPO } from "../formato";
+import { TIPO_DEL_ROL } from "../menu";
 
 const COLUMNAS: Columna[] = [
   { clave: "producto", nombre: "Producto" },
@@ -168,7 +169,7 @@ export function Reportes() {
           <Seleccion
             etiqueta="Tipo de producto"
             valor={filtros.tipo}
-            alCambiar={(tipo) => setFiltros({ ...filtros, tipo, producto: "" })}
+            alCambiar={(tipo) => setFiltros({ tipo, producto: "", usuario: "" })}
           >
             <option value="">Todos</option>
             <option value="insumo">Insumos</option>
@@ -195,12 +196,15 @@ export function Reportes() {
             alCambiar={(usuario) => setFiltros({ ...filtros, usuario })}
           >
             <option value="">Todos</option>
-            {usuarios.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.nombreCompleto}
-                {u.activo ? "" : " (desactivado)"}
-              </option>
-            ))}
+            {/* Solo quienes registran ese tipo de producto (RF-05) */}
+            {usuarios
+              .filter((u) => !filtros.tipo || TIPO_DEL_ROL[u.rol] === filtros.tipo)
+              .map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.nombreCompleto}
+                  {u.activo ? "" : " (desactivado)"}
+                </option>
+              ))}
           </Seleccion>
         </div>
         <div>

@@ -29,7 +29,11 @@ async function abrirReportes(cambios: Record<string, Respuesta> = {}) {
       "GET /api/inventario?pagina=1": lista([{ id: 3, nombre: "Gasas", tipo: "insumo", activo: true }], 2),
       "GET /api/inventario?pagina=2": lista([{ id: 12, nombre: "Anti-D", tipo: "reactivo", activo: true }], 2),
       "GET /api/inventario?activo=false&pagina=1": lista([{ id: 20, nombre: "Lancetas", tipo: "insumo", activo: false }]),
-      "GET /api/usuarios?pagina=1": lista([{ id: 2, nombreCompleto: "Usuario TENS de prueba", activo: true }]),
+      "GET /api/usuarios?pagina=1": lista([
+        { id: 2, nombreCompleto: "Usuario TENS de prueba", rol: "tens", activo: true },
+        { id: 3, nombreCompleto: "Usuario TM de prueba", rol: "tm", activo: true },
+        { id: 4, nombreCompleto: "Usuario jefatura de prueba", rol: "jefatura", activo: true },
+      ]),
       [url()]: [200, REPORTE],
       ...cambios,
     },
@@ -105,6 +109,21 @@ test("filtra por tipo, producto y funcionario", async () => {
   expect(screen.getByText("Lancetas · Usuario TENS de prueba")).toBeVisible();
   expect(screen.queryByRole("table")).not.toBeInTheDocument();
   expect(llamadas(filtrado)).toHaveLength(1);
+});
+
+test("la lista de funcionarios muestra solo a quienes registran el tipo elegido", async () => {
+  await abrirReportes();
+  await screen.findByRole("option", { name: "Usuario TM de prueba" });
+  const funcionario = screen.getByLabelText("Funcionario");
+  const opciones = () => within(funcionario).getAllByRole("option").map((o) => o.textContent);
+  const tipo = screen.getByLabelText("Tipo de producto");
+  expect(opciones()).toHaveLength(4);
+  await userEvent.selectOptions(tipo, "Insumos");
+  expect(opciones()).toEqual(["Todos", "Usuario TENS de prueba"]);
+  await userEvent.selectOptions(funcionario, "Usuario TENS de prueba");
+  await userEvent.selectOptions(tipo, "Reactivos");
+  expect(opciones()).toEqual(["Todos", "Usuario TM de prueba"]);
+  expect(funcionario).toHaveValue("");
 });
 
 test("cambiar el tipo quita el producto elegido", async () => {
