@@ -27,7 +27,7 @@ from app.modules.movimiento.movimiento_service import (
     registrar_salida,
 )
 from app.modules.usuario.usuario_model import RolUsuario
-from app.security import SesionActual, require_rol
+from app.security import require_rol
 
 _POR_PAGINA = 20
 
@@ -140,10 +140,10 @@ def _respuesta_paginada(
 
 @router.get("/movimientos/recientes")
 def listar_recientes(
-    sesion_actual: SesionActual,
+    sesion_usuario: tuple = Depends(require_rol(RolUsuario.tens, RolUsuario.tm)),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
-    _, usuario = sesion_actual
+    _, usuario = sesion_usuario
     items = get_movimientos_recientes(db, usuario.id)
     return JSONResponse(
         content={
