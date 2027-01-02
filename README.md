@@ -8,7 +8,7 @@ Sistema web de inventario de insumos y reactivos para el Servicio de Medicina Tr
 
 ## Estado de los requisitos
 
-Última revisión: 02/01/2027, sobre la rama `frontend/pantalla-productos`. Los requisitos están definidos en el SRS (`docs/`).
+Última revisión: 02/01/2027, sobre la rama `frontend/final`. Los requisitos están definidos en el SRS (`docs/`).
 
 | Símbolo | Significado |
 |---|---|
@@ -16,7 +16,7 @@ Sistema web de inventario de insumos y reactivos para el Servicio de Medicina Tr
 | 🟡 | Cumplido en parte: se indica qué falta |
 | ⬜ | Sin comprobar |
 
-**Los 12 requisitos funcionales tienen su backend y su pantalla.** Falta revisar y unir las ramas, probar con un lector físico y medir los requisitos no funcionales. La columna «Backend» indica si la API cumple el requisito. RF-02, RF-03, RF-04, RF-06, RF-07, RF-08, RF-09, RF-10 y RF-12 usan la versión 1.1 de `docs/api.md`, que aún es una propuesta pendiente de aprobación.
+**Los 12 requisitos funcionales tienen su backend y su pantalla.** Falta revisar y unir las ramas y probar con un lector físico. De los no funcionales, RNF-02, RNF-03 y RNF-04 cumplen en el computador de desarrollo; los demás dependen de un servidor o de usuarios reales. La columna «Backend» indica si la API cumple el requisito. RF-02, RF-03, RF-04, RF-06, RF-07, RF-08, RF-09, RF-10 y RF-12 usan la versión 1.1 de `docs/api.md`, que aún es una propuesta pendiente de aprobación.
 
 ### Requisitos funcionales
 
@@ -71,17 +71,56 @@ La interfaz usa los colores del logo: azul `#04386d` en el menú y en los botone
 
 | ID | Requisito | Estado | Qué se comprobó y cómo | Qué falta |
 |---|---|---|---|---|
-| RNF-01 | Seguridad de la información (IND-01) | 🟡 | Pruebas automáticas: rechazo de accesos sin permiso, contraseñas con argon2, movimientos sin edición ni borrado y registro de actividad | Medir IND-01 completo (al menos 30 casos) y TLS 1.2 con testssl.sh |
-| RNF-02 | Fiabilidad (IND-02) | 🟡 | `test_sesiones_reales.py`, con 8 solicitudes simultáneas: no se pierde stock, no se duplica y no queda negativo. `test_entradas.py`: reversión ante un fallo | Llegar a 20 casos de fallos, respaldos cada hora y 3 simulacros de restauración |
-| RNF-03 | Eficiencia de desempeño (IND-03) | ⬜ | Hay un script de carga (`backend/tests/carga/locustfile.py`), sin resultados registrados | Ejecutarlo con 10 usuarios y un año de datos, y medir en el navegador |
-| RNF-04 | Volumen de datos y reportes | ⬜ | — | Cargar 5 años de movimientos y medir los reportes de un mes (10 s) y de un año (30 s) |
+| RNF-01 | Seguridad de la información (IND-01) | 🟡 | `test_ind01.py`, 78 pruebas. M1: 66 de 66 accesos no autorizados rechazados. M2: 100 % de los movimientos con responsable, fecha y hora. M3: 9 de 9 intentos de alterar el historial bloqueados. M4: contraseñas con argon2id, con hashes distintos para la misma clave | M5: TLS 1.2 con testssl.sh, en el servidor de despliegue |
+| RNF-02 | Fiabilidad (IND-02) | ✅ | `tests/fallos/ind02.py`. M1: 20 de 20 registros interrumpidos sin datos parciales ni duplicados (caída del servidor, de la base, corte de red y doble envío). M2: 3 simulacros con 5 años de datos, restaurados en unos 5 segundos. M3: respaldo automático cada 30 minutos, así que se pierde como máximo cerca de media hora | Repetir los simulacros en el servidor de despliegue y guardar los respaldos en otro equipo |
+| RNF-03 | Eficiencia de desempeño (IND-03) | ✅ | `tests/carga/`: 10 usuarios, 5 años de datos y 224 productos. P95 en pantalla (Edge), el peor de 3 mediciones: salida 0,65 s, entrada 0,36 s, inventario 0,28 s y filtros 0,86 s. En el servidor, 0,23 s o menos | Repetirlo en el servidor de despliegue |
+| RNF-04 | Volumen de datos y reportes | ✅ | `tests/carga/cargar_5_anios.py`: 124.216 movimientos, con los tiempos del RNF-03. Peor tiempo medido: reporte de un mes, 2,1 s (máximo 10), y de un año, 3,4 s (máximo 30), en pantalla, PDF y Excel | Confirmar con el servicio el supuesto de 65 movimientos al día |
 | RNF-05 | Disponibilidad | ⬜ | — | Solo se puede medir con el sistema desplegado, durante un mes |
-| RNF-06 | Mantenibilidad | 🟡 | Revisión del código: módulos separados, control de versiones y API documentada en `/docs` | Que los usuarios hagan cambios sin ayuda técnica y el registro mensual de respaldos |
-| RNF-07 | Portabilidad | 🟡 | Revisión del código: la conexión y las claves se leen de variables de entorno | Probar en 2 navegadores, 2 sistemas operativos y un segundo servidor |
+| RNF-06 | Mantenibilidad | 🟡 | Se creó un producto y un usuario, y se cambió el plazo de aviso, solo desde la aplicación. Módulos separados, control de versiones y API documentada en `/docs` | Que lo hagan usuarios del servicio sin ayuda, y el registro mensual de respaldos y actividad |
+| RNF-07 | Portabilidad | 🟡 | Inicio, inventario y registro de una salida en Edge y en Firefox 162. El mismo backend funcionó en Windows y en un contenedor Linux, cambiando solo variables de entorno | Recorrer todas las funciones en ambos navegadores, usar un segundo sistema operativo en los equipos y un segundo servidor |
+
+**Qué se corrigió al medir (02/01/2027)**
+
+- **RNF-01:** `GET /movimientos/recientes` respondía a la jefatura, aunque el contrato solo lo permite a TENS y tecnólogos médicos. Ahora responde 403.
+- **RNF-03:** la consulta de inventario superó los 2 segundos con el equipo ocupado, porque leía los lotes producto por producto. Ahora los lee en una sola consulta.
+
+### Cómo probar el sistema
+
+Se necesitan Docker, Python 3.11 o superior y Node 22.
+
+```bash
+docker compose up -d                 # base de datos y respaldo automático
+cd backend
+pip install -r requirements.txt
+cp .env.example .env
+alembic upgrade head
+python -m app.seed                   # usuarios y productos de prueba
+uvicorn app.main:app --host 127.0.0.1
+```
+
+En otra terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev                          # http://localhost:5173
+```
+
+Usuarios de prueba: `tens1`, `tm1` y `jefatura1`, con la contraseña `hemostock123`.
+
+### Respaldos
+
+`docker compose up -d` respalda la base cada 30 minutos en la carpeta `respaldos/`, que no se sube a GitHub, y conserva los últimos 7 días. En producción, esa carpeta debe copiarse a otro equipo. `docker compose logs respaldos` muestra el resultado de cada respaldo.
+
+Para restaurar uno, detén la API y ejecuta (**reemplaza toda la base actual**):
+
+```bash
+docker compose run --rm respaldos sh /scripts/restaurar.sh /respaldos/hemostock_AAAA-MM-DD_HHMM.dump
+```
 
 ### Repetir las pruebas
 
-Última ejecución: **282 pruebas del backend y 186 del frontend aprobadas, 0 fallidas** (02/01/2027, Python 3.13, Node 22, Windows 11).
+Última ejecución: **360 pruebas del backend y 186 del frontend aprobadas, 0 fallidas** (02/01/2027, Python 3.13, Node 22, Windows 11).
 
 ```bash
 docker compose up -d db
@@ -96,5 +135,7 @@ cd frontend
 npm install
 npm test
 ```
+
+Las mediciones de RNF-02, RNF-03 y RNF-04 no forman parte de `pytest`: usan una base de prueba aparte. Cada script de `backend/tests/fallos/` y `backend/tests/carga/` explica cómo ejecutarlo.
 
 Las instrucciones completas están en `backend/ESTRUCTURA.md` y `frontend/CLAUDE.md`.
