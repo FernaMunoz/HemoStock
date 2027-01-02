@@ -1,11 +1,12 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api, ErrorApi, mensajeDe } from "../api/cliente";
-import { UNIDADES } from "../api/tipos";
 import type { Producto, TipoProducto, UnidadMedida } from "../api/tipos";
 import { Campo } from "../componentes/Campo";
 import { Dialogo } from "../componentes/Dialogo";
 import { Mensaje } from "../componentes/Mensaje";
+import { Seleccion } from "../componentes/Tabla";
+import { OpcionesUnidad } from "./Catalogo";
 
 interface Props {
   codigo: string;
@@ -24,7 +25,6 @@ export function NuevoProducto({ codigo, tipo, alRegistrar, alCancelar }: Props) 
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const campoNombre = useRef<HTMLInputElement>(null);
-  const idUnidad = useId();
 
   useEffect(() => campoNombre.current?.focus(), []);
 
@@ -86,33 +86,18 @@ export function NuevoProducto({ codigo, tipo, alRegistrar, alCancelar }: Props) 
         error={errores.nombre}
         onChange={(e) => setNombre(e.target.value)}
       />
-      <div className="campo">
-        <label htmlFor={idUnidad}>
-          Unidad de medida<span aria-hidden> *</span>
-        </label>
-        <select
-          id={idUnidad}
-          value={unidad}
-          aria-required
-          aria-invalid={Boolean(errores.unidadMedida)}
-          aria-describedby={errores.unidadMedida ? `${idUnidad}-error` : undefined}
-          onChange={(e) => setUnidad(e.target.value as UnidadMedida)}
-        >
-          <option value="" disabled>
-            Seleccione…
-          </option>
-          {UNIDADES.map((u) => (
-            <option key={u} value={u}>
-              {u[0].toUpperCase() + u.slice(1)}
-            </option>
-          ))}
-        </select>
-        {errores.unidadMedida && (
-          <p className="campo-error" id={`${idUnidad}-error`}>
-            {errores.unidadMedida}
-          </p>
-        )}
-      </div>
+      <Seleccion
+        etiqueta="Unidad de medida"
+        required
+        valor={unidad}
+        error={errores.unidadMedida}
+        alCambiar={(valor) => setUnidad(valor as UnidadMedida)}
+      >
+        <option value="" disabled>
+          Seleccione…
+        </option>
+        <OpcionesUnidad />
+      </Seleccion>
     </Dialogo>
   );
 }

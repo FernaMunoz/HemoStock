@@ -1,19 +1,21 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { Link } from "react-router";
+import { Link, useOutletContext } from "react-router";
 
 import { api, mensajeDe } from "../api/cliente";
 import type { EstadoProducto, Lista, Lote, ProductoInventario, TipoProducto } from "../api/tipos";
 import { Campo } from "../componentes/Campo";
 import { Estado, ESTADOS } from "../componentes/Estado";
+import type { ContextoMarco } from "../componentes/Marco";
 import { Mensaje } from "../componentes/Mensaje";
 import { Periodo } from "../componentes/Periodo";
 import { AbrirFila, Encabezado, Paginas, Seleccion, type Columna } from "../componentes/Tabla";
 import { mostrarCantidad, mostrarFecha, mostrarPlazo, NOMBRE_TIPO } from "../formato";
 import { TIPO_DEL_ROL } from "../menu";
-import { seleccionar } from "../registro";
+import { seleccionar, useEnfocarDespues, useMensaje } from "../registro";
 import { useSesion } from "../sesion/Sesion";
 import { useLectura } from "../sesion/useLectura";
+import { CambiarEstadoProducto, EditarProducto } from "./Catalogo";
 
 const ESPERA_AL_ESCRIBIR_MS = 300;
 const ERROR_CONSULTA = "No es posible consultar el stock en este momento.";
@@ -31,7 +33,8 @@ const COLUMNAS: Columna[] = [
 interface Filtros {
   q: string;
   tipo: TipoProducto | "";
-  estado: EstadoProducto | "";
+  /** «desactivado» no es un estado del stock: muestra los productos fuera de uso (RF-06). */
+  estado: EstadoProducto | "desactivado" | "";
   venceDesde: string;
   venceHasta: string;
   orden: string;
@@ -41,18 +44,22 @@ const SIN_FILTROS = { tipo: "", estado: "", venceDesde: "", venceHasta: "" } as 
 
 function rutaDe(filtros: Filtros) {
   const parametros = new URLSearchParams();
-  for (const [nombre, valor] of Object.entries(filtros))
-    if (valor !== "") parametros.set(nombre, String(valor));
+  for (const [nombre, valor] of Object.entries(filtros)) {
+    if (valor === "desactivado") parametros.set("activo", "false");
+    else if (valor !== "") parametros.set(nombre, String(valor));
+  }
   return `/inventario?${parametros}`;
 }
 
 /** RF-08: consulta del stock. Todos los roles ven ambos tipos; solo cambia el filtro inicial. */
 export function Inventario() {
   const { sesion } = useSesion();
+  const { recargarAlertas } = useOutletContext<ContextoMarco>();
+  const tipoPropio = TIPO_DEL_ROL[sesion!.usuario.rol]; // la jefatura no edita el catálogo
   const [filtros, setFiltros] = useState<Filtros>({
     q: "",
     ...SIN_FILTROS,
-    tipo: TIPO_DEL_ROL[sesion!.usuario.rol] ?? "",
+    tipo: tipoPropio ?? "",
     orden: "nombre",
     pagina: 1,
   });
@@ -70,6 +77,12 @@ export function Inventario() {
   const campoTexto = useRef<HTMLInputElement>(null);
   const espera = useRef<ReturnType<typeof setTimeout>>();
   const leer = useLectura();
+  const [mensaje, setMensaje] = useMensaje();
+  const [cambio, setCambio] = useState<{
+    producto: ProductoInventario;
+    accion: "editar" | "estado";
+  } | null>(null);
+  const enfocarDespues = useEnfocarDespues(cambio !== null);
 
   useEffect(() => {
     campoTexto.current?.focus();
@@ -144,6 +157,23 @@ export function Inventario() {
     filtrar({ ...SIN_FILTROS, ...cambios });
   }
 
+  function abrirCambio(producto: ProductoInventario, accion: "editar" | "estado") {
+    setMensaje(null);
+    setCambio({ producto, accion });
+  }
+
+  function alGuardar(texto: string) {
+    setMensaje({ tipo: "exito", texto });
+    setVez(vez + 1);
+    if (cambio!.accion === "estado") {
+      setAbierto(null);
+      recargarAlertas();
+      // El producto sale de esta lista, y su botón ya no puede recibir el foco
+      enfocarDespues(() => campoTexto.current?.focus());
+    }
+    setCambio(null);
+  }
+
   const conFiltros = Boolean(
     filtros.tipo || filtros.estado || filtros.venceDesde || filtros.venceHasta,
   );
@@ -181,6 +211,7 @@ export function Inventario() {
               {nombre}
             </option>
           ))}
+          {tipoPropio && <option value="desactivado">Desactivado</option>}
         </Seleccion>
         <Periodo
           key={vecesLimpio}
@@ -188,6 +219,8 @@ export function Inventario() {
           alAplicar={({ desde, hasta }) => filtrar({ venceDesde: desde, venceHasta: hasta })}
         />
       </section>
+
+      {mensaje && <Mensaje tipo={mensaje.tipo}>{mensaje.texto}</Mensaje>}
 
       {error ? (
         <>
@@ -257,9 +290,9 @@ export function Inventario() {
                         </td>
                         <td>
                           <span className="estados">
-                            {p.estados.map((e) => (
-                              <Estado key={e} estado={e} />
-                            ))}
+                            {p.activo
+                              ? p.estados.map((e) => <Estado key={e} estado={e} />)
+                              : "Desactivado"}
                           </span>
                         </td>
                       </tr>
@@ -267,10 +300,28 @@ export function Inventario() {
                         <tr className="tabla-detalle">
                           <td colSpan={COLUMNAS.length}>
                             <Lotes producto={p} />
-                            {p.tipo === TIPO_DEL_ROL[sesion!.usuario.rol] && (
-                              <Link to="/ajustes" state={{ productoId: p.id }}>
-                                Ver o corregir sus movimientos
-                              </Link>
+                            {p.tipo === tipoPropio && (
+                              <div className="acciones-detalle">
+                                <button
+                                  type="button"
+                                  className="boton boton-secundario"
+                                  onClick={() => abrirCambio(p, "editar")}
+                                >
+                                  Editar producto
+                                </button>
+                                <button
+                                  type="button"
+                                  className="boton boton-secundario"
+                                  onClick={() => abrirCambio(p, "estado")}
+                                >
+                                  {p.activo ? "Desactivar" : "Reactivar"}
+                                </button>
+                                {p.activo && (
+                                  <Link to="/ajustes" state={{ productoId: p.id }}>
+                                    Ver o corregir sus movimientos
+                                  </Link>
+                                )}
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -290,6 +341,21 @@ export function Inventario() {
             />
           )}
         </section>
+      )}
+
+      {cambio?.accion === "editar" && (
+        <EditarProducto
+          producto={cambio.producto}
+          alCancelar={() => setCambio(null)}
+          alGuardar={alGuardar}
+        />
+      )}
+      {cambio?.accion === "estado" && (
+        <CambiarEstadoProducto
+          producto={cambio.producto}
+          alCancelar={() => setCambio(null)}
+          alGuardar={alGuardar}
+        />
       )}
     </>
   );

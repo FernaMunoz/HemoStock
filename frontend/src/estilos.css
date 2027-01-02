@@ -924,8 +924,11 @@ form.busqueda {
   font-weight: 600;
 }
 
-.tabla-detalle a {
-  display: inline-block;
+.acciones-detalle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
   margin-top: 12px;
 }
 
