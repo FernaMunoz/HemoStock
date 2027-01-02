@@ -60,18 +60,16 @@ def require_rol(*roles: RolUsuario):
     """Fábrica de dependencias. Uso: Depends(require_rol(RolUsuario.tens, RolUsuario.tm))"""
 
     def _check(
+        request: Request,
         sesion_usuario: tuple[Sesion, Usuario] = Depends(get_sesion_actual),
         db: Session = Depends(get_db),
     ) -> tuple[Sesion, Usuario]:
-        from app.modules.registro_actividad.registro_actividad_service import registrar
+        from app.modules.registro_actividad.registro_actividad_service import registrar_rechazo
 
         sesion, usuario = sesion_usuario
         if usuario.rol not in roles:
-            registrar(
-                db,
-                "acceso_rechazado",
-                {"rol": usuario.rol, "roles_permitidos": [r.value for r in roles]},
-                usuario.id,
+            registrar_rechazo(
+                db, usuario, f"{request.method} {request.url.path}", "SIN_PERMISO"
             )
             raise ErrorNegocio(
                 "SIN_PERMISO",

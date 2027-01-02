@@ -17,8 +17,9 @@ from app.modules.alerta.alerta_schema import (
 from app.modules.lote.lote_model import Lote
 from app.modules.lote.lote_service import stock_disponible_producto
 from app.modules.producto.producto_model import Producto, TipoProducto
+from app.modules.registro_actividad.registro_actividad_service import registrar_rechazo
 from app.modules.usuario.usuario_model import RolUsuario, Usuario
-from app.reloj import ahora
+from app.reloj import ahora, fecha_hoy
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +56,7 @@ def _recalcular_para_producto(
     db: Session, producto: Producto, plazo_aviso_dias: int
 ) -> None:
     """Calcula y actualiza alertas para un producto. La sesión no se comitea aquí."""
-    hoy = date.today()
+    hoy = fecha_hoy()
     lotes = db.query(Lote).filter(Lote.producto_id == producto.id).all()
 
     # 1. Stock disponible (suma de lotes no vencidos)
@@ -148,7 +149,7 @@ def get_alertas(
     tipo: TipoAlerta | None = None,
     pagina: int = 1,
 ) -> AlertaListResponse:
-    hoy = date.today()
+    hoy = fecha_hoy()
 
     base = db.query(Alerta).join(Producto, Alerta.producto_id == Producto.id)
 
@@ -199,13 +200,13 @@ def get_alertas(
 
 
 def marcar_revisada(db: Session, alerta_id: int, usuario: Usuario) -> AlertaOut:
-    hoy = date.today()
+    hoy = fecha_hoy()
     alerta = db.query(Alerta).filter(Alerta.id == alerta_id).first()
     if alerta is None:
         raise ErrorNegocio("NO_ENCONTRADO", "No existe la alerta indicada.", 404)
 
     producto = db.query(Producto).filter(Producto.id == alerta.producto_id).first()
-    _verificar_tipo_para_alerta(usuario, producto)
+    _verificar_tipo_para_alerta(db, usuario, producto)
 
     alerta.revisada_por = usuario.id
     alerta.revisada_en = ahora()
@@ -219,7 +220,9 @@ def marcar_revisada(db: Session, alerta_id: int, usuario: Usuario) -> AlertaOut:
 # ---------------------------------------------------------------------------
 
 
-def _verificar_tipo_para_alerta(usuario: Usuario, producto: Producto) -> None:
+def _verificar_tipo_para_alerta(
+    db: Session, usuario: Usuario, producto: Producto
+) -> None:
     if usuario.rol == RolUsuario.jefatura:
         return
     tipo_esperado = {
@@ -227,6 +230,7 @@ def _verificar_tipo_para_alerta(usuario: Usuario, producto: Producto) -> None:
         RolUsuario.tm: TipoProducto.reactivo,
     }.get(usuario.rol)
     if tipo_esperado is None or producto.tipo != tipo_esperado:
+        registrar_rechazo(db, usuario, "marcar alerta revisada", "TIPO_NO_PERMITIDO")
         raise ErrorNegocio(
             "TIPO_NO_PERMITIDO",
             "Solo puede marcar alertas de productos de su tipo.",

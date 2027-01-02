@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 
 from app.base_schema import BaseSchema
 
@@ -20,9 +20,9 @@ class AdvertenciaOut(BaseSchema):
 
 class EntradaRequest(BaseSchema):
     codigo_barras: str
-    lote: str
+    lote: str = Field(max_length=50)
     fecha_vencimiento: date
-    cantidad: int
+    cantidad: int = Field(le=1_000_000)
     documento_respaldo: str
     id_cliente: uuid.UUID
 
@@ -96,7 +96,7 @@ SalidaResponse = EntradaResponse
 
 
 class AjusteRequest(BaseSchema):
-    cantidad_corregida: int
+    cantidad_corregida: int = Field(le=1_000_000)
     motivo: str
     id_cliente: uuid.UUID
 

@@ -11,6 +11,7 @@ from app.modules.inventario.inventario_schema import (
 )
 from app.modules.lote.lote_model import Lote
 from app.modules.producto.producto_model import Producto, TipoProducto
+from app.reloj import fecha_hoy
 
 _POR_PAGINA = 20
 
@@ -23,7 +24,7 @@ def get_inventario(
     orden: str = "nombre",
     pagina: int = 1,
 ) -> InventarioListResponse:
-    hoy = date.today()
+    hoy = fecha_hoy()
     config = db.query(Configuracion).filter(Configuracion.id == 1).first()
     plazo = config.plazo_aviso_dias if config else 30
 

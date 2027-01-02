@@ -82,6 +82,15 @@ def iniciar_scheduler() -> None:
         _revisar_diaria()
 
 
+def reprogramar_revision(hora_revision: str) -> None:
+    """Aplica la nueva hora (hh:mm) sin reiniciar la API (RF-11)."""
+    if not _scheduler.running:
+        return
+    hora, minuto = (int(parte) for parte in hora_revision.split(":"))
+    _scheduler.reschedule_job("revision_diaria", trigger="cron", hour=hora, minute=minuto)
+    logger.info("Revisión diaria reprogramada a las %02d:%02d", hora, minuto)
+
+
 def detener_scheduler() -> None:
     if _scheduler.running:
         _scheduler.shutdown(wait=False)

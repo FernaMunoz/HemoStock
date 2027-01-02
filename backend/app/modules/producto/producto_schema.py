@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 
 from app.base_schema import BaseSchema
 from app.modules.lote.lote_schema import LoteOut
@@ -22,7 +22,7 @@ class ProductoOut(BaseSchema):
 
 
 class ProductoCreate(BaseSchema):
-    codigo_barras: str
+    codigo_barras: str = Field(max_length=50)
     nombre: str
     unidad_medida: UnidadMedida
 
@@ -66,7 +66,7 @@ class LotesProductoResponse(BaseSchema):
 
 
 class StockMinimoUpdate(BaseSchema):
-    stock_minimo: int
+    stock_minimo: int = Field(le=1_000_000)
 
     @field_validator("stock_minimo")
     @classmethod

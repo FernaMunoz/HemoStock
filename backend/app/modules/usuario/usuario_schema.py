@@ -1,4 +1,4 @@
-from pydantic import field_validator
+from pydantic import Field, field_validator
 
 from app.base_schema import BaseSchema
 from app.modules.usuario.usuario_model import RolUsuario
@@ -21,11 +21,11 @@ class UsuarioListResponse(BaseSchema):
 
 
 class UsuarioCreate(BaseSchema):
-    nombre_completo: str
-    nombre_usuario: str
+    nombre_completo: str = Field(max_length=120)
+    nombre_usuario: str = Field(max_length=50)
     contrasena: str
     rol: RolUsuario
-    id_tarjeta: str | None = None
+    id_tarjeta: str | None = Field(default=None, max_length=50)
 
     @field_validator("contrasena")
     @classmethod
@@ -43,9 +43,9 @@ class UsuarioCreate(BaseSchema):
 
 
 class UsuarioUpdate(BaseSchema):
-    nombre_completo: str | None = None
+    nombre_completo: str | None = Field(default=None, max_length=120)
     rol: RolUsuario | None = None
-    id_tarjeta: str | None = None
+    id_tarjeta: str | None = Field(default=None, max_length=50)
     contrasena: str | None = None
     activo: bool | None = None
 

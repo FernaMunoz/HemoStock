@@ -1,5 +1,4 @@
 import logging
-from datetime import date
 
 from sqlalchemy.orm import Session
 
@@ -8,7 +7,6 @@ from app.modules.auth.auth_service import obtener_config
 from app.modules.configuracion.configuracion_model import Configuracion
 from app.modules.lote.lote_model import Lote
 from app.modules.lote.lote_schema import EstadoLote, LoteOut
-from app.modules.lote.lote_service import stock_disponible_producto
 from app.modules.producto.producto_model import Producto, TipoProducto
 from app.modules.producto.producto_schema import (
     EstadoProducto,
@@ -17,8 +15,12 @@ from app.modules.producto.producto_schema import (
     ProductoOut,
     ProductoUpdate,
 )
+from app.modules.registro_actividad.registro_actividad_service import (
+    registrar,
+    registrar_rechazo,
+)
 from app.modules.usuario.usuario_model import RolUsuario, Usuario
-from app.reloj import ahora
+from app.reloj import ahora, fecha_hoy
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +35,7 @@ def _calcular_estado(
     stock_disp: int,
     config: Configuracion,
 ) -> EstadoProducto:
-    hoy = date.today()
+    hoy = fecha_hoy()
     if any(l.fecha_vencimiento <= hoy for l in lotes_con_stock):
         return "vencido"
     if any(
@@ -47,12 +49,12 @@ def _calcular_estado(
 
 
 def _to_producto_out(db: Session, producto: Producto, config: Configuracion) -> ProductoOut:
-    hoy = date.today()
+    hoy = fecha_hoy()
     lotes_con_stock = (
         db.query(Lote).filter(Lote.producto_id == producto.id, Lote.stock > 0).all()
     )
     stock_disp = sum(
-        l.stock for l in lotes_con_stock if l.fecha_vencimiento >= hoy
+        l.stock for l in lotes_con_stock if l.fecha_vencimiento > hoy
     )
     estado = _calcular_estado(producto, lotes_con_stock, stock_disp, config)
     return ProductoOut(
@@ -108,6 +110,12 @@ def crear_producto(db: Session, datos: ProductoCreate, usuario: Usuario) -> Prod
     )
     db.add(producto)
     db.flush()
+    registrar(
+        db,
+        "producto_creado",
+        {"producto_id": producto.id, "codigo_barras": producto.codigo_barras},
+        usuario.id,
+    )
     config = obtener_config(db)
     return _to_producto_out(db, producto, config)
 
@@ -122,6 +130,7 @@ def actualizar_producto(
     tipo_usuario = _tipo_para_rol(usuario.rol)
     if producto.tipo != tipo_usuario:
         rol_correcto = "TENS" if producto.tipo == TipoProducto.insumo else "TM"
+        registrar_rechazo(db, usuario, "editar producto", "TIPO_NO_PERMITIDO")
         raise ErrorNegocio(
             "TIPO_NO_PERMITIDO",
             f"Solo los {rol_correcto} pueden modificar este producto.",
@@ -129,11 +138,14 @@ def actualizar_producto(
         )
 
     if datos.activo is False:
-        stock_disp = stock_disponible_producto(db, producto.id)
-        if stock_disp > 0:
+        # Cuenta también los lotes vencidos: primero hay que darlos de baja
+        con_stock = (
+            db.query(Lote).filter(Lote.producto_id == producto.id, Lote.stock > 0).first()
+        )
+        if con_stock is not None:
             raise ErrorNegocio(
                 "PRODUCTO_CON_STOCK",
-                "No se puede desactivar un producto que tiene stock disponible.",
+                "El producto tiene stock. Registre primero la salida o la baja de lo que queda.",
                 409,
             )
 
@@ -146,18 +158,39 @@ def actualizar_producto(
 
     producto.actualizado_por = usuario.id
     producto.actualizado_en = ahora()
+    registrar(
+        db,
+        "producto_actualizado",
+        {
+            "producto_id": producto.id,
+            "cambios": datos.model_dump(mode="json", exclude_none=True),
+        },
+        usuario.id,
+    )
     db.flush()
     config = obtener_config(db)
     return _to_producto_out(db, producto, config)
 
 
 def actualizar_stock_minimo(
-    db: Session, producto_id: int, stock_minimo: int
+    db: Session, producto_id: int, stock_minimo: int, usuario: Usuario
 ) -> ProductoOut:
     producto = db.query(Producto).filter(Producto.id == producto_id).first()
     if producto is None:
         raise ErrorNegocio("NO_ENCONTRADO", "No se encontró el producto.", 404)
+    registrar(
+        db,
+        "stock_minimo_actualizado",
+        {
+            "producto_id": producto.id,
+            "anterior": producto.stock_minimo,
+            "nuevo": stock_minimo,
+        },
+        usuario.id,
+    )
     producto.stock_minimo = stock_minimo
+    producto.actualizado_por = usuario.id
+    producto.actualizado_en = ahora()
     db.flush()
     config = obtener_config(db)
     return _to_producto_out(db, producto, config)
@@ -171,15 +204,15 @@ def get_lotes_producto(
         raise ErrorNegocio("NO_ENCONTRADO", "No se encontró el producto.", 404)
 
     config = obtener_config(db)
-    hoy = date.today()
+    hoy = fecha_hoy()
 
     query = db.query(Lote).filter(Lote.producto_id == producto_id, Lote.stock > 0)
     if not incluir_vencidos:
-        query = query.filter(Lote.fecha_vencimiento >= hoy)
+        query = query.filter(Lote.fecha_vencimiento > hoy)
     lotes = query.order_by(Lote.fecha_vencimiento).all()
 
     primer_no_vencido_id = next(
-        (l.id for l in lotes if l.fecha_vencimiento >= hoy), None
+        (l.id for l in lotes if l.fecha_vencimiento > hoy), None
     )
 
     lotes_out: list[LoteOut] = []

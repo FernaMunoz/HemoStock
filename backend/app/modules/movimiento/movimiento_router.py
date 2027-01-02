@@ -1,8 +1,10 @@
 import logging
+from collections.abc import Callable
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -30,6 +32,21 @@ logger = logging.getLogger(__name__)
 router = APIRouter(tags=["movimientos"])
 
 
+def _guardar(db: Session, operacion: Callable[[], tuple]) -> tuple:
+    """
+    Ejecuta la operación y hace commit. Si otra solicitud simultánea creó el mismo
+    lote o usó el mismo idCliente, la repite una vez: ahora encontrará ese registro.
+    """
+    try:
+        resultado = operacion()
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        resultado = operacion()
+        db.commit()
+    return resultado
+
+
 @router.post("/movimientos/entradas")
 def crear_entrada(
     datos: EntradaRequest,
@@ -38,8 +55,9 @@ def crear_entrada(
 ) -> JSONResponse:
     _, usuario = sesion_usuario
     config = obtener_config(db)
-    respuesta, status_code = registrar_entrada(db, datos, usuario, config)
-    db.commit()
+    respuesta, status_code = _guardar(
+        db, lambda: registrar_entrada(db, datos, usuario, config)
+    )
     _recalcular_alertas_por_codigo(datos.codigo_barras)
     return JSONResponse(
         content=respuesta.model_dump(mode="json", by_alias=True),
@@ -54,8 +72,7 @@ def crear_salida(
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     _, usuario = sesion_usuario
-    respuesta, status_code = registrar_salida(db, datos, usuario)
-    db.commit()
+    respuesta, status_code = _guardar(db, lambda: registrar_salida(db, datos, usuario))
     _recalcular_alertas_por_lote(db, datos.lote_id)
     return JSONResponse(
         content=respuesta.model_dump(mode="json", by_alias=True),
@@ -117,8 +134,9 @@ def crear_ajuste(
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     _, usuario = sesion_usuario
-    respuesta, status_code = registrar_ajuste(db, movimiento_id, datos, usuario)
-    db.commit()
+    respuesta, status_code = _guardar(
+        db, lambda: registrar_ajuste(db, movimiento_id, datos, usuario)
+    )
     _recalcular_alertas_por_movimiento(db, movimiento_id)
     return JSONResponse(
         content=respuesta.model_dump(mode="json", by_alias=True),

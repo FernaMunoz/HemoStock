@@ -8,6 +8,7 @@ from app.modules.usuario.usuario_schema import (
     UsuarioOut,
     UsuarioUpdate,
 )
+from app.modules.registro_actividad.registro_actividad_service import registrar
 from app.reloj import ahora
 from app.security import hashear_contrasena
 
@@ -47,19 +48,24 @@ def get_usuarios(
     )
 
 
-def crear_usuario(db: Session, datos: UsuarioCreate) -> UsuarioOut:
-    if db.query(Usuario).filter(Usuario.nombre_usuario == datos.nombre_usuario).first():
+def crear_usuario(db: Session, datos: UsuarioCreate, usuario_actual: Usuario) -> UsuarioOut:
+    duenio = (
+        db.query(Usuario).filter(Usuario.nombre_usuario == datos.nombre_usuario).first()
+    )
+    if duenio is not None:
         raise ErrorNegocio(
             "NOMBRE_USUARIO_DUPLICADO",
-            f"El nombre de usuario '{datos.nombre_usuario}' ya está en uso.",
+            f"El nombre de usuario '{datos.nombre_usuario}' ya pertenece a "
+            f"{duenio.nombre_completo}.",
             409,
             campo="nombreUsuario",
         )
     if datos.id_tarjeta is not None:
-        if db.query(Usuario).filter(Usuario.id_tarjeta == datos.id_tarjeta).first():
+        duenio = db.query(Usuario).filter(Usuario.id_tarjeta == datos.id_tarjeta).first()
+        if duenio is not None:
             raise ErrorNegocio(
                 "TARJETA_DUPLICADA",
-                "El id de tarjeta ya pertenece a otro usuario.",
+                f"La tarjeta ya pertenece a {duenio.nombre_completo}.",
                 409,
                 campo="idTarjeta",
             )
@@ -75,6 +81,12 @@ def crear_usuario(db: Session, datos: UsuarioCreate) -> UsuarioOut:
     )
     db.add(usuario)
     db.flush()
+    registrar(
+        db,
+        "usuario_creado",
+        {"usuario_id": usuario.id, "nombre_usuario": usuario.nombre_usuario, "rol": usuario.rol.value},
+        usuario_actual.id,
+    )
     return _to_usuario_out(usuario)
 
 
@@ -101,13 +113,15 @@ def actualizar_usuario(
                 )
 
     if datos.id_tarjeta is not None and datos.id_tarjeta != usuario.id_tarjeta:
-        if db.query(Usuario).filter(
-            Usuario.id_tarjeta == datos.id_tarjeta,
-            Usuario.id != usuario_id,
-        ).first():
+        duenio = (
+            db.query(Usuario)
+            .filter(Usuario.id_tarjeta == datos.id_tarjeta, Usuario.id != usuario_id)
+            .first()
+        )
+        if duenio is not None:
             raise ErrorNegocio(
                 "TARJETA_DUPLICADA",
-                "El id de tarjeta ya pertenece a otro usuario.",
+                f"La tarjeta ya pertenece a {duenio.nombre_completo}.",
                 409,
                 campo="idTarjeta",
             )
@@ -125,5 +139,20 @@ def actualizar_usuario(
 
     usuario.actualizado_por = usuario_actual.id
     usuario.actualizado_en = ahora()
+    # Ni la contraseña ni el id de tarjeta: son credenciales, solo consta que cambiaron
+    cambios = datos.model_dump(
+        mode="json", exclude_none=True, exclude={"contrasena", "id_tarjeta"}
+    )
+    registrar(
+        db,
+        "usuario_actualizado",
+        {
+            "usuario_id": usuario.id,
+            "cambios": cambios,
+            "cambio_contrasena": datos.contrasena is not None,
+            "cambio_tarjeta": datos.id_tarjeta is not None,
+        },
+        usuario_actual.id,
+    )
     db.flush()
     return _to_usuario_out(usuario)

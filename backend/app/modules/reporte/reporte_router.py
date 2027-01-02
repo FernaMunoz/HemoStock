@@ -9,6 +9,7 @@ from app.errors import ErrorNegocio
 from app.modules.producto.producto_model import TipoProducto
 from app.modules.registro_actividad.registro_actividad_service import registrar
 from app.modules.reporte.reporte_service import (
+    describir_filtros,
     generar_pdf,
     generar_reporte_datos,
     generar_xlsx,
@@ -55,10 +56,11 @@ def get_reporte_consumo(
     if formato == "json":
         return JSONResponse(content=reporte.model_dump(mode="json", by_alias=True))
 
+    filtros = describir_filtros(db, tipo, producto, usuario)
     nombre = f"Reporte_consumo_{desde}_{hasta}"
 
     if formato == "pdf":
-        contenido = generar_pdf(reporte, usuario_actual)
+        contenido = generar_pdf(reporte, usuario_actual, filtros)
         registrar(
             db,
             "descarga_reporte",
@@ -73,7 +75,7 @@ def get_reporte_consumo(
         )
 
     # xlsx
-    contenido = generar_xlsx(reporte, usuario_actual)
+    contenido = generar_xlsx(reporte, usuario_actual, filtros)
     registrar(
         db,
         "descarga_reporte",

@@ -40,6 +40,6 @@ class ConfiguracionUpdate(BaseSchema):
     @field_validator("hora_revision")
     @classmethod
     def hora_valida(cls, v: str | None) -> str | None:
-        if v is not None and not re.fullmatch(r"\d{2}:\d{2}", v):
-            raise ValueError("La hora de revisión debe estar en formato HH:MM.")
+        if v is not None and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", v):
+            raise ValueError("La hora de revisión debe estar entre 00:00 y 23:59, en formato hh:mm.")
         return v

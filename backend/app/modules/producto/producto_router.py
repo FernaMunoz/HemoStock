@@ -65,7 +65,8 @@ def put_stock_minimo(
 ) -> ProductoOut:
     from app.modules.alerta.alerta_service import recalcular_alertas_producto
     from app.modules.producto.producto_model import Producto as _Producto
-    resultado = actualizar_stock_minimo(db, producto_id, datos.stock_minimo)
+    _, usuario = sesion_usuario
+    resultado = actualizar_stock_minimo(db, producto_id, datos.stock_minimo, usuario)
     db.commit()
     prod = db.query(_Producto).filter(_Producto.id == producto_id).first()
     if prod:

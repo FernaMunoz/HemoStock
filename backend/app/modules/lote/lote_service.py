@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.errors import ErrorNegocio
 from app.modules.lote.lote_model import Lote
+from app.reloj import fecha_hoy
 
 
 def buscar_o_crear_lote(
@@ -40,13 +41,13 @@ def buscar_o_crear_lote(
 
 def stock_disponible_producto(db: Session, producto_id: int) -> int:
     """Suma el stock de los lotes no vencidos del producto."""
-    hoy = date.today()
+    hoy = fecha_hoy()
     resultado = (
         db.query(func.coalesce(func.sum(Lote.stock), 0))
         .filter(
             Lote.producto_id == producto_id,
             Lote.stock > 0,
-            Lote.fecha_vencimiento >= hoy,
+            Lote.fecha_vencimiento > hoy,
         )
         .scalar()
     )

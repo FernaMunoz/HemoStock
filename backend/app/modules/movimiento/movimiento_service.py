@@ -1,4 +1,5 @@
 import logging
+import uuid
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
@@ -27,8 +28,9 @@ from app.modules.movimiento.movimiento_schema import (
     UsuarioResumenMov,
 )
 from app.modules.producto.producto_model import Producto, TipoProducto
+from app.modules.registro_actividad.registro_actividad_service import registrar_rechazo
 from app.modules.usuario.usuario_model import RolUsuario, Usuario
-from app.reloj import ahora
+from app.reloj import ahora, fecha_hoy
 
 logger = logging.getLogger(__name__)
 
@@ -38,15 +40,72 @@ _TIPO_POR_ROL = {
 }
 
 
-def _verificar_tipo_producto(usuario: Usuario, producto: Producto) -> None:
+def _verificar_tipo_producto(db: Session, usuario: Usuario, producto: Producto) -> None:
     tipo_esperado = _TIPO_POR_ROL.get(usuario.rol)
     if tipo_esperado is None or producto.tipo != tipo_esperado:
         rol_correcto = "TENS" if producto.tipo == TipoProducto.insumo else "TM"
+        registrar_rechazo(db, usuario, "registrar movimiento", "TIPO_NO_PERMITIDO")
         raise ErrorNegocio(
             "TIPO_NO_PERMITIDO",
             f"Solo los {rol_correcto} pueden registrar movimientos de este producto.",
             403,
         )
+
+
+# ---------------------------------------------------------------------------
+# Idempotencia y bloqueo de lote (RNF-02)
+# ---------------------------------------------------------------------------
+
+
+def _buscar_por_id_cliente(db: Session, id_cliente: uuid.UUID) -> Movimiento | None:
+    return db.query(Movimiento).filter(Movimiento.id_cliente == id_cliente).first()
+
+
+def _bloquear_lote(db: Session, lote_id: int) -> Lote | None:
+    """
+    SELECT ... FOR UPDATE. populate_existing relee el stock después de obtener el
+    bloqueo; sin él, SQLAlchemy conserva el valor leído antes y se pierden sumas.
+    """
+    return (
+        db.query(Lote)
+        .filter(Lote.id == lote_id)
+        .populate_existing()
+        .with_for_update()
+        .first()
+    )
+
+
+def _respuesta_existente(
+    db: Session, existente: Movimiento, usuario: Usuario
+) -> EntradaResponse:
+    """Respuesta para un idCliente repetido, en entradas y salidas."""
+    lote = db.query(Lote).filter(Lote.id == existente.lote_id).first()
+    producto = db.query(Producto).filter(Producto.id == lote.producto_id).first()
+    return EntradaResponse(
+        id_movimiento=existente.id,
+        producto=producto.nombre,
+        lote=lote.codigo_lote,
+        stock_lote=lote.stock,
+        stock_disponible=stock_disponible_producto(db, producto.id),
+        usuario=usuario.nombre_usuario,
+        fecha_hora=existente.fecha_hora,
+        advertencias=[],
+    )
+
+
+def _respuesta_ajuste_existente(
+    db: Session, existente: Movimiento, usuario: Usuario
+) -> AjusteResponse:
+    lote = db.query(Lote).filter(Lote.id == existente.lote_id).first()
+    return AjusteResponse(
+        id_movimiento=existente.id,
+        movimiento_original_id=existente.movimiento_original_id,
+        variacion_stock=existente.variacion_stock,
+        stock_lote=lote.stock,
+        usuario=usuario.nombre_usuario,
+        fecha_hora=existente.fecha_hora,
+        advertencias=[],
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -62,25 +121,9 @@ def registrar_entrada(
 ) -> tuple[EntradaResponse, int]:
     """Retorna (respuesta, status_code): 200 si idCliente ya existía, 201 si es nuevo."""
 
-    existente = (
-        db.query(Movimiento).filter(Movimiento.id_cliente == datos.id_cliente).first()
-    )
+    existente = _buscar_por_id_cliente(db, datos.id_cliente)
     if existente is not None:
-        lote = db.query(Lote).filter(Lote.id == existente.lote_id).first()
-        producto = db.query(Producto).filter(Producto.id == lote.producto_id).first()
-        return (
-            EntradaResponse(
-                id_movimiento=existente.id,
-                producto=producto.nombre,
-                lote=lote.codigo_lote,
-                stock_lote=lote.stock,
-                stock_disponible=stock_disponible_producto(db, producto.id),
-                usuario=usuario.nombre_usuario,
-                fecha_hora=existente.fecha_hora,
-                advertencias=[],
-            ),
-            200,
-        )
+        return _respuesta_existente(db, existente, usuario), 200
 
     producto = (
         db.query(Producto).filter(Producto.codigo_barras == datos.codigo_barras).first()
@@ -94,9 +137,9 @@ def registrar_entrada(
     if not producto.activo:
         raise ErrorNegocio("PRODUCTO_INACTIVO", "El producto está desactivado.", 409)
 
-    _verificar_tipo_producto(usuario, producto)
+    _verificar_tipo_producto(db, usuario, producto)
 
-    hoy = date.today()
+    hoy = fecha_hoy()
     if datos.fecha_vencimiento <= hoy:
         raise ErrorNegocio(
             "LOTE_VENCIDO",
@@ -106,7 +149,7 @@ def registrar_entrada(
         )
 
     lote = buscar_o_crear_lote(db, producto.id, datos.lote, datos.fecha_vencimiento)
-    lote = db.query(Lote).filter(Lote.id == lote.id).with_for_update().first()
+    lote = _bloquear_lote(db, lote.id)
 
     movimiento = Movimiento(
         tipo=TipoMovimiento.entrada,
@@ -162,34 +205,21 @@ def registrar_salida(
 ) -> tuple[SalidaResponse, int]:
     """Retorna (respuesta, status_code): 200 si idCliente ya existía, 201 si es nuevo."""
 
-    existente = (
-        db.query(Movimiento).filter(Movimiento.id_cliente == datos.id_cliente).first()
-    )
+    existente = _buscar_por_id_cliente(db, datos.id_cliente)
     if existente is not None:
-        lote = db.query(Lote).filter(Lote.id == existente.lote_id).first()
-        producto = db.query(Producto).filter(Producto.id == lote.producto_id).first()
-        return (
-            SalidaResponse(
-                id_movimiento=existente.id,
-                producto=producto.nombre,
-                lote=lote.codigo_lote,
-                stock_lote=lote.stock,
-                stock_disponible=stock_disponible_producto(db, producto.id),
-                usuario=usuario.nombre_usuario,
-                fecha_hora=existente.fecha_hora,
-                advertencias=[],
-            ),
-            200,
-        )
+        return _respuesta_existente(db, existente, usuario), 200
 
-    lote = (
-        db.query(Lote).filter(Lote.id == datos.lote_id).with_for_update().first()
-    )
+    lote = _bloquear_lote(db, datos.lote_id)
     if lote is None:
         raise ErrorNegocio("NO_ENCONTRADO", "El lote no existe.", 404)
 
+    # Un reenvío simultáneo pudo guardarse mientras se esperaba el bloqueo
+    existente = _buscar_por_id_cliente(db, datos.id_cliente)
+    if existente is not None:
+        return _respuesta_existente(db, existente, usuario), 200
+
     producto = db.query(Producto).filter(Producto.id == lote.producto_id).first()
-    _verificar_tipo_producto(usuario, producto)
+    _verificar_tipo_producto(db, usuario, producto)
 
     if datos.tipo == "baja" and datos.motivo_baja is None:
         raise ErrorNegocio(
@@ -211,7 +241,7 @@ def registrar_salida(
             detalle={"stockLote": lote.stock},
         )
 
-    hoy = date.today()
+    hoy = fecha_hoy()
     if datos.tipo == "uso" and lote.fecha_vencimiento <= hoy:
         raise ErrorNegocio(
             "LOTE_VENCIDO",
@@ -226,7 +256,7 @@ def registrar_salida(
             .filter(
                 Lote.producto_id == producto.id,
                 Lote.stock > 0,
-                Lote.fecha_vencimiento >= hoy,
+                Lote.fecha_vencimiento > hoy,
             )
             .order_by(Lote.fecha_vencimiento.asc())
             .first()
@@ -283,23 +313,9 @@ def registrar_ajuste(
 ) -> tuple[AjusteResponse, int]:
     """Retorna (respuesta, status_code): 200 si idCliente ya existía, 201 si es nuevo."""
 
-    existente = (
-        db.query(Movimiento).filter(Movimiento.id_cliente == datos.id_cliente).first()
-    )
+    existente = _buscar_por_id_cliente(db, datos.id_cliente)
     if existente is not None:
-        lote = db.query(Lote).filter(Lote.id == existente.lote_id).first()
-        return (
-            AjusteResponse(
-                id_movimiento=existente.id,
-                movimiento_original_id=existente.movimiento_original_id,
-                variacion_stock=existente.variacion_stock,
-                stock_lote=lote.stock,
-                usuario=usuario.nombre_usuario,
-                fecha_hora=existente.fecha_hora,
-                advertencias=[],
-            ),
-            200,
-        )
+        return _respuesta_ajuste_existente(db, existente, usuario), 200
 
     original = db.query(Movimiento).filter(Movimiento.id == movimiento_id).first()
     if original is None:
@@ -311,6 +327,13 @@ def registrar_ajuste(
             "No se puede ajustar un ajuste.",
             409,
         )
+
+    lote = _bloquear_lote(db, original.lote_id)
+
+    # Un reenvío simultáneo pudo guardarse mientras se esperaba el bloqueo
+    existente = _buscar_por_id_cliente(db, datos.id_cliente)
+    if existente is not None:
+        return _respuesta_ajuste_existente(db, existente, usuario), 200
 
     ajuste_previo = (
         db.query(Movimiento)
@@ -325,11 +348,8 @@ def registrar_ajuste(
             detalle={"ajusteId": ajuste_previo.id},
         )
 
-    lote = (
-        db.query(Lote).filter(Lote.id == original.lote_id).with_for_update().first()
-    )
     producto = db.query(Producto).filter(Producto.id == lote.producto_id).first()
-    _verificar_tipo_producto(usuario, producto)
+    _verificar_tipo_producto(db, usuario, producto)
 
     if original.tipo == TipoMovimiento.entrada:
         variacion = datos.cantidad_corregida - original.cantidad

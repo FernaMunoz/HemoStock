@@ -33,7 +33,8 @@ def post_usuario(
     sesion_usuario: tuple = Depends(require_rol(RolUsuario.jefatura)),
     db: Session = Depends(get_db),
 ) -> JSONResponse:
-    resultado = crear_usuario(db, datos)
+    _, usuario_actual = sesion_usuario
+    resultado = crear_usuario(db, datos, usuario_actual)
     db.commit()
     return JSONResponse(
         content=resultado.model_dump(mode="json", by_alias=True), status_code=201

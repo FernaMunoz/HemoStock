@@ -10,6 +10,7 @@ from app.modules.configuracion.configuracion_schema import (
     UsuarioResumenConfig,
 )
 from app.modules.producto.producto_model import Producto
+from app.modules.registro_actividad.registro_actividad_service import registrar
 from app.modules.usuario.usuario_model import Usuario
 from app.reloj import ahora
 
@@ -75,6 +76,12 @@ def actualizar_configuracion(
 
     config.actualizado_por = usuario.id
     config.actualizado_en = ahora()
+    registrar(
+        db,
+        "configuracion_actualizada",
+        datos.model_dump(mode="json", exclude_none=True),
+        usuario.id,
+    )
     db.flush()
 
     # Recalcular todas las alertas con el nuevo plazo

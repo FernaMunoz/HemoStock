@@ -17,6 +17,7 @@ from app.modules.reporte.reporte_schema import (
     ReporteConsumoOut,
 )
 from app.modules.usuario.usuario_model import Usuario
+from app.reloj import fecha_hoy
 
 _SANTIAGO = ZoneInfo("America/Santiago")
 
@@ -36,7 +37,7 @@ def generar_reporte_datos(
             400,
         )
 
-    hoy = date.today()
+    hoy = fecha_hoy()
     dt_desde = datetime.combine(desde, time.min).replace(tzinfo=_SANTIAGO)
     dt_hasta = datetime.combine(hasta, time.max).replace(tzinfo=_SANTIAGO)
 
@@ -153,7 +154,30 @@ def generar_reporte_datos(
     )
 
 
-def generar_pdf(reporte: ReporteConsumoOut, usuario: Usuario) -> bytes:
+def describir_filtros(
+    db: Session,
+    tipo: TipoProducto | None,
+    producto_id: int | None,
+    usuario_id: int | None,
+) -> str:
+    """Texto de los filtros aplicados, para el encabezado del archivo."""
+    partes = []
+    if tipo is not None:
+        partes.append(f"tipo: {tipo.value}")
+    if producto_id is not None:
+        producto = db.get(Producto, producto_id)
+        partes.append(f"producto: {producto.nombre if producto else producto_id}")
+    if usuario_id is not None:
+        funcionario = db.get(Usuario, usuario_id)
+        partes.append(
+            f"funcionario: {funcionario.nombre_completo if funcionario else usuario_id}"
+        )
+    return "Filtros: " + (", ".join(partes) if partes else "ninguno")
+
+
+def generar_pdf(reporte: ReporteConsumoOut, usuario: Usuario, filtros: str) -> bytes:
+    from xml.sax.saxutils import escape
+
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import getSampleStyleSheet
@@ -171,9 +195,10 @@ def generar_pdf(reporte: ReporteConsumoOut, usuario: Usuario) -> bytes:
             styles["Normal"],
         )
     )
+    elements.append(Paragraph(escape(filtros), styles["Normal"]))
     elements.append(
         Paragraph(
-            f"Generado por: {usuario.nombre_completo} | {date.today().strftime('%d/%m/%Y')}",
+            f"Generado por: {escape(usuario.nombre_completo)} | {fecha_hoy().strftime('%d/%m/%Y')}",
             styles["Normal"],
         )
     )
@@ -229,7 +254,7 @@ def generar_pdf(reporte: ReporteConsumoOut, usuario: Usuario) -> bytes:
     return buffer.getvalue()
 
 
-def generar_xlsx(reporte: ReporteConsumoOut, usuario: Usuario) -> bytes:
+def generar_xlsx(reporte: ReporteConsumoOut, usuario: Usuario, filtros: str) -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
 
@@ -245,15 +270,16 @@ def generar_xlsx(reporte: ReporteConsumoOut, usuario: Usuario) -> bytes:
     ws.append([
         f"Período: {reporte.periodo.desde.strftime('%d/%m/%Y')} — {reporte.periodo.hasta.strftime('%d/%m/%Y')}"
     ])
+    ws.append([filtros])
     ws.append([
         f"Generado por: {usuario.nombre_completo}",
         "",
-        date.today().strftime("%d/%m/%Y"),
+        fecha_hoy().strftime("%d/%m/%Y"),
     ])
     ws.append([])
 
     ws.append(["Indicadores generales"])
-    ws["A5"].font = Font(bold=True)
+    ws["A6"].font = Font(bold=True)
     ind = reporte.indicadores
     ws.append(["Movimientos registrados", ind.movimientos])
     ws.append(["Productos bajo mínimo", ind.productos_bajo_minimo])

@@ -43,6 +43,7 @@ def obtener_sesion_activa(db: Session, token: str) -> tuple[Sesion, Usuario]:
     limite = sesion.ultima_actividad + timedelta(minutes=_SESION_MIN)
     if ahora() > limite:
         sesion.cerrada = True
+        db.commit()
         raise ErrorNegocio(
             "SESION_EXPIRADA",
             "Su sesión expiró. Inicie sesión nuevamente.",
@@ -52,13 +53,16 @@ def obtener_sesion_activa(db: Session, token: str) -> tuple[Sesion, Usuario]:
     usuario = db.query(Usuario).filter(Usuario.id == sesion.usuario_id).first()
     if usuario is None or not usuario.activo:
         sesion.cerrada = True
+        db.commit()
         raise ErrorNegocio(
             "USUARIO_INACTIVO",
             "Esta cuenta está desactivada. Consulte con la jefatura.",
             403,
         )
 
+    # Se guarda de inmediato para que también las consultas renueven la sesión
     sesion.ultima_actividad = ahora()
+    db.commit()
     return sesion, usuario
 
 
@@ -106,9 +110,11 @@ def _crear_token_sesion(db: Session, usuario_id: int) -> str:
 
 
 def _login_usuario(db: Session, nombre_usuario: str, contrasena: str) -> tuple[Usuario, str, Configuracion]:
-    usuario = db.query(Usuario).filter(Usuario.nombre_usuario == nombre_usuario).first()
+    usuario = db.query(Usuario).filter(Usuario.nombre_usuario == nombre_usuario).with_for_update().first()
 
     if usuario is None:
+        registrar(db, "login_fallido", {"nombre_usuario": nombre_usuario})
+        db.commit()
         raise ErrorNegocio("CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos.", 401)
 
     _verificar_bloqueo(usuario)
@@ -127,6 +133,7 @@ def _login_usuario(db: Session, nombre_usuario: str, contrasena: str) -> tuple[U
             usuario.intentos_fallidos = 0
             db.flush()
             registrar(db, "login_bloqueado", {"nombre_usuario": nombre_usuario}, usuario.id)
+            db.commit()
             raise ErrorNegocio(
                 "CUENTA_BLOQUEADA",
                 f"La cuenta está bloqueada por {_BLOQUEO_MIN} minutos tras varios intentos fallidos.",
@@ -135,6 +142,7 @@ def _login_usuario(db: Session, nombre_usuario: str, contrasena: str) -> tuple[U
             )
         db.flush()
         registrar(db, "login_fallido", {"nombre_usuario": nombre_usuario}, usuario.id)
+        db.commit()
         raise ErrorNegocio("CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos.", 401)
 
     usuario.intentos_fallidos = 0
@@ -149,6 +157,8 @@ def _login_tarjeta(db: Session, id_tarjeta: str) -> tuple[Usuario, str, Configur
     usuario = db.query(Usuario).filter(Usuario.id_tarjeta == id_tarjeta).first()
 
     if usuario is None:
+        registrar(db, "login_fallido_tarjeta", {"id_tarjeta": id_tarjeta})
+        db.commit()
         raise ErrorNegocio(
             "TARJETA_NO_RECONOCIDA",
             "La tarjeta no está registrada en el sistema.",

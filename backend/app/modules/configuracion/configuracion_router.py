@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.jobs import reprogramar_revision
 from app.modules.configuracion.configuracion_schema import ConfiguracionUpdate
 from app.modules.configuracion.configuracion_service import (
     actualizar_configuracion,
@@ -32,4 +33,6 @@ def put_conf(
     _, usuario = sesion_usuario
     resultado = actualizar_configuracion(db, datos, usuario)
     db.commit()
+    if datos.hora_revision is not None:
+        reprogramar_revision(datos.hora_revision)
     return JSONResponse(content=resultado.model_dump(mode="json", by_alias=True))
