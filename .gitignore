@@ -14,6 +14,7 @@ build/
 *.env
 
 # Respaldos de base de datos
+/respaldos/
 *.dump
 *.sql.gz
 *.backup

@@ -16,5 +16,23 @@ services:
       timeout: 5s
       retries: 5
 
+  # RNF-02: un respaldo cada 30 minutos en ./respaldos
+  respaldos:
+    image: postgres:16-alpine
+    command: ["sh", "/scripts/respaldar.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: hemostock
+      PGPASSWORD: hemostock
+      PGDATABASE: hemostock
+      TZ: America/Santiago
+    volumes:
+      - ./docker:/scripts:ro
+      - ./respaldos:/respaldos
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   pgdata:
