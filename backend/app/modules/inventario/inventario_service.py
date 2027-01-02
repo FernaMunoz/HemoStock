@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import Callable
 from datetime import date
 from typing import Any
@@ -96,14 +97,16 @@ def get_inventario(
 
     productos = query.all()
 
+    # Una sola consulta para todos los lotes: una por producto no cumple el RNF-03
+    lotes_de: dict[int, list[Lote]] = defaultdict(list)
+    for lote in db.query(Lote).filter(
+        Lote.producto_id.in_([p.id for p in productos]), Lote.stock > 0
+    ):
+        lotes_de[lote.producto_id].append(lote)
+
     items_raw: list[_Fila] = []
     for producto in productos:
-        lotes = (
-            db.query(Lote)
-            .filter(Lote.producto_id == producto.id, Lote.stock > 0)
-            .all()
-        )
-
+        lotes = lotes_de[producto.id]
         vigentes = [lote for lote in lotes if lote.fecha_vencimiento > hoy]
         stock_disp = sum(lote.stock for lote in vigentes)
         proximo = min(vigentes, key=lambda x: (x.fecha_vencimiento, x.id), default=None)

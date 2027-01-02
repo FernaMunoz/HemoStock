@@ -4,7 +4,7 @@ IND-03: prueba de carga de HemoStock.
 Cómo ejecutar:
     pip install -r tests/carga/requirements.txt
     locust -f tests/carga/locustfile.py --host http://127.0.0.1:8000 \
-           --users 10 --spawn-rate 2 --run-time 60s --headless \
+           --users 10 --spawn-rate 2 --run-time 150s --headless \
            --html tests/carga/reporte.html
 
 Criterio de aceptación: P95 ≤ 2 000 ms en todos los endpoints.
@@ -15,6 +15,7 @@ Requiere que la base de datos esté levantada y el seed ejecutado:
     python -m app.seed
 """
 
+import random
 import uuid
 from datetime import date, timedelta
 
@@ -60,7 +61,7 @@ class UsuarioTENS(HttpUser):
         if not disponibles:
             return
 
-        producto = disponibles[0]
+        producto = random.choice(disponibles)
         self.codigo_barras = producto["codigoBarras"]
 
         # Obtener el primer lote activo con stock
@@ -98,6 +99,14 @@ class UsuarioTENS(HttpUser):
             name="GET /inventario?q=",
         )
 
+    @task(1)
+    def get_inventario_lote_y_vencimiento(self) -> None:
+        hasta = (date.today() + timedelta(days=400)).isoformat()
+        self.client.get(
+            f"/api/inventario?q={self.lote_codigo}&venceHasta={hasta}",
+            name="GET /inventario?lote&vencimiento",
+        )
+
     @task(2)
     def post_entrada(self) -> None:
         if not self.codigo_barras:
@@ -115,9 +124,9 @@ class UsuarioTENS(HttpUser):
             name="POST /movimientos/entradas",
         )
 
-    @task(1)
+    @task(2)
     def post_salida(self) -> None:
-        # Las entradas tienen peso 2x, así que el stock no se agota.
+        # Entran y salen las mismas unidades en promedio, así que el stock no se agota.
         # Un 409 ocasional por stock insuficiente es comportamiento esperado.
         if not self.lote_id:
             return
@@ -164,7 +173,7 @@ class UsuarioTM(HttpUser):
         if not disponibles:
             return
 
-        producto = disponibles[0]
+        producto = random.choice(disponibles)
         self.codigo_barras = producto["codigoBarras"]
 
         lotes_resp = self.client.get(
@@ -201,6 +210,14 @@ class UsuarioTM(HttpUser):
             name="GET /inventario?q=",
         )
 
+    @task(1)
+    def get_inventario_lote_y_vencimiento(self) -> None:
+        hasta = (date.today() + timedelta(days=400)).isoformat()
+        self.client.get(
+            f"/api/inventario?q={self.lote_codigo}&venceHasta={hasta}",
+            name="GET /inventario?lote&vencimiento",
+        )
+
     @task(2)
     def post_entrada(self) -> None:
         if not self.codigo_barras:
@@ -218,7 +235,7 @@ class UsuarioTM(HttpUser):
             name="POST /movimientos/entradas",
         )
 
-    @task(1)
+    @task(2)
     def post_salida(self) -> None:
         if not self.lote_id:
             return
