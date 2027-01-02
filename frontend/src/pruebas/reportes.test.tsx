@@ -62,8 +62,9 @@ test("muestra los indicadores y el detalle por producto", async () => {
   expect(await screen.findByRole("heading", { name: "Consumo del 01/12/2026 al 31/12/2026" })).toBeVisible();
   const indicadores = screen.getAllByRole("listitem").map((i) => i.textContent);
   expect(indicadores).toEqual(
-    expect.arrayContaining(["1.412Movimientos registrados", "3Productos bajo el mínimo, hoy", "15Unidades dadas de baja"]),
+    expect.arrayContaining(["1.412Movimientos registrados", "3Productos bajo el mínimo", "15Unidades dadas de baja"]),
   );
+  expect(screen.getByText(/con el stock actual, no con el que había/)).toBeVisible();
   expect(filas()).toEqual(["Anti-DReactivo4028227 frascos305", "GasasInsumo101000100 cajas9Sin definir"]);
 });
 

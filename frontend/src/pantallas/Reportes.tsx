@@ -22,7 +22,7 @@ const COLUMNAS: Columna[] = [
 
 const INDICADORES = [
   { clave: "movimientos", nombre: "Movimientos registrados", Icono: ClipboardList },
-  { clave: "productosBajoMinimo", nombre: "Productos bajo el mínimo, hoy", Icono: PackageMinus },
+  { clave: "productosBajoMinimo", nombre: "Productos bajo el mínimo", Icono: PackageMinus },
   { clave: "unidadesDadasDeBaja", nombre: "Unidades dadas de baja", Icono: Trash2 },
 ] as const;
 
@@ -249,6 +249,10 @@ export function Reportes() {
               </li>
             ))}
           </ul>
+          <p className="reporte-estado">
+            Los productos bajo el mínimo se cuentan con el stock actual, no con el que había en el
+            período.
+          </p>
           <p role="status" className="reporte-estado">
             {reporte.productos.length === 0
               ? "Sin movimientos en el período"
