@@ -6,6 +6,7 @@ import {
   House,
   LogIn,
   LogOut,
+  PencilLine,
   Settings,
   Users,
   type LucideIcon,
@@ -20,6 +21,8 @@ export interface OpcionMenu {
   roles: Rol[];
   /** El título de la pantalla indica el tipo de producto del rol. */
   porTipo?: boolean;
+  /** Se abre desde otra pantalla y no aparece en el menú. */
+  oculta?: boolean;
 }
 
 const TODOS: Rol[] = ["tens", "tm", "jefatura"];
@@ -30,6 +33,14 @@ export const MENU: OpcionMenu[] = [
   { ruta: "/", titulo: "Inicio", icono: House, roles: TODOS },
   { ruta: "/entrada", titulo: "Registrar entrada", icono: LogIn, roles: REGISTRAN, porTipo: true },
   { ruta: "/salida", titulo: "Registrar salida", icono: LogOut, roles: REGISTRAN, porTipo: true },
+  {
+    ruta: "/ajustes",
+    titulo: "Corregir movimientos",
+    icono: PencilLine,
+    roles: REGISTRAN,
+    porTipo: true,
+    oculta: true,
+  },
   { ruta: "/inventario", titulo: "Inventario", icono: Boxes, roles: TODOS },
   { ruta: "/alertas", titulo: "Alertas", icono: Bell, roles: TODOS, porTipo: true },
   { ruta: "/trazabilidad", titulo: "Trazabilidad", icono: History, roles: ["jefatura"] },

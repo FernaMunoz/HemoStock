@@ -1,4 +1,4 @@
-import type { TipoProducto, UnidadMedida } from "./api/tipos";
+import type { Movimiento, TipoMovimiento, TipoProducto, UnidadMedida } from "./api/tipos";
 
 const FECHA_CHILE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" });
 
@@ -50,3 +50,18 @@ export const NOMBRE_MOTIVO: Record<string, string> = {
   danado: "Dañado",
   otro: "Otro",
 };
+
+export const NOMBRE_MOVIMIENTO: Record<TipoMovimiento, string> = {
+  entrada: "Entrada",
+  uso: "Uso",
+  baja: "Baja",
+  ajuste: "Ajuste",
+};
+
+/** `-90` → «−90», `5` → «+5» */
+export const conSigno = (n: number) =>
+  `${n > 0 ? "+" : "−"}${Math.abs(n).toLocaleString("es-CL")}`;
+
+/** El motivo de una baja es un código; el de un ajuste, un texto. */
+export const mostrarMotivo = ({ tipo, motivo }: Movimiento) =>
+  motivo === null ? "—" : tipo === "baja" ? (NOMBRE_MOTIVO[motivo] ?? motivo) : motivo;

@@ -8,7 +8,7 @@ Sistema web de inventario de insumos y reactivos para el Servicio de Medicina Tr
 
 ## Estado de los requisitos
 
-Última revisión: 02/01/2027, sobre la rama `frontend/pantalla-trazabilidad`. Los requisitos están definidos en el SRS (`docs/`).
+Última revisión: 02/01/2027, sobre la rama `frontend/pantalla-ajustes`. Los requisitos están definidos en el SRS (`docs/`).
 
 | Símbolo | Significado |
 |---|---|
@@ -16,7 +16,7 @@ Sistema web de inventario de insumos y reactivos para el Servicio de Medicina Tr
 | 🟡 | Cumplido en parte: se indica qué falta |
 | ⬜ | Sin comprobar |
 
-**Ningún requisito está completo todavía, porque falta la mayor parte del frontend.** Están listos el ingreso, el menú por rol, el registro de entradas y salidas, el inventario, las alertas y la trazabilidad. La columna «Backend» indica si la API cumple el requisito. RF-02, RF-03, RF-04, RF-06, RF-07, RF-08, RF-09, RF-10 y RF-12 usan la versión 1.1 de `docs/api.md`, que aún es una propuesta pendiente de aprobación.
+**Ningún requisito está completo todavía, porque falta la mayor parte del frontend.** Están listos el ingreso, el menú por rol, el registro de entradas y salidas, los ajustes, el inventario, las alertas y la trazabilidad. La columna «Backend» indica si la API cumple el requisito. RF-02, RF-03, RF-04, RF-06, RF-07, RF-08, RF-09, RF-10 y RF-12 usan la versión 1.1 de `docs/api.md`, que aún es una propuesta pendiente de aprobación.
 
 ### Requisitos funcionales
 
@@ -35,7 +35,7 @@ Todos se comprobaron con pruebas automáticas (pytest) contra PostgreSQL 16. Los
 | RF-09 | Consultar el historial | ✅ | ✅ | `test_historial.py`, `test_contrato_1_1.py`: filtros, código de lote, período, orden y stock después de cada movimiento. Frontend: `trazabilidad.test.tsx`, y en Edge contra la API real | — |
 | RF-10 | Generar reportes | ✅ | ⬜ | `test_reportes.py`, `test_correcciones.py`: cálculo del consumo, PDF, Excel y filtros del encabezado | — |
 | RF-11 | Configurar parámetros de alerta | ✅ | ⬜ | `test_configuracion.py`, `test_correcciones.py`: rangos, productos pendientes y cambio de hora sin reiniciar | — |
-| RF-12 | Registrar ajuste de movimiento | ✅ | ⬜ | `test_ajustes.py`, `test_contrato_1_1.py`: entrada, uso, ajuste repetido, motivo, stock negativo e historial del producto | — |
+| RF-12 | Registrar ajuste de movimiento | ✅ | ✅ | `test_ajustes.py`, `test_contrato_1_1.py`: entrada, uso, ajuste repetido, motivo, stock negativo e historial del producto. Frontend: `ajustes.test.tsx`, y en Edge contra la API real | — |
 
 ### Decisión sobre el RF-08: qué stock se muestra
 
@@ -58,6 +58,8 @@ Además, así el inventario y las alertas muestran siempre el mismo valor.
 
 - **RF-03, alerta revisada que después vence:** la alerta pasa a «vencido» y vuelve a quedar sin revisar, porque es una situación nueva y más grave. La revisión anterior queda en el registro de actividad.
 - **RF-08, columna «lote» de la lista:** un producto puede tener varios lotes, así que se muestra el no vencido que vence primero. Los demás están en el detalle del producto.
+- **RF-12, acceso a los ajustes:** el menú de la especificación no tiene una opción para ellos. Se abren con un enlace desde Registrar entrada, Registrar salida y el detalle de un producto en el inventario.
+- **RF-12, cantidad igual a la registrada:** la pantalla no permite un ajuste que no cambia nada, porque cada movimiento se puede corregir una sola vez.
 - **RF-08, filtro inicial por tipo:** el SRS indica «todos» por defecto. El inventario abre con el tipo de cada rol (insumos para el TENS, reactivos para el tecnólogo médico y todos para la jefatura), porque es lo que cada uno usa a diario. Todos pueden cambiar el filtro y consultar ambos tipos. Falta actualizarlo en el SRS.
 
 ### Decisión sobre los colores
@@ -78,7 +80,7 @@ La interfaz usa los colores del logo: azul `#04386d` en el menú y en los botone
 
 ### Repetir las pruebas
 
-Última ejecución: **282 pruebas del backend y 105 del frontend aprobadas, 0 fallidas** (02/01/2027, Python 3.13, Node 22, Windows 11).
+Última ejecución: **282 pruebas del backend y 119 del frontend aprobadas, 0 fallidas** (02/01/2027, Python 3.13, Node 22, Windows 11).
 
 ```bash
 docker compose up -d db

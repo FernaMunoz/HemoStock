@@ -350,7 +350,7 @@ form.busqueda {
 }
 
 /* Sin el ícono de ayuda, la etiqueta es más baja */
-.criterios .busqueda .boton {
+.criterios .busqueda:not(:has(.ayuda)) .boton {
   margin-top: 25px;
 }
 
@@ -859,8 +859,18 @@ form.busqueda {
 
 .urgentes a {
   justify-self: start;
+}
+
+.urgentes a,
+.enlace-corregir a,
+.tabla-detalle a {
   color: var(--azul);
   font-weight: 600;
+}
+
+.tabla-detalle a {
+  display: inline-block;
+  margin-top: 12px;
 }
 
 .boton-corto {

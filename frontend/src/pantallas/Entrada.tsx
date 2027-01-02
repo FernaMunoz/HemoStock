@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { useOutletContext } from "react-router";
+import { Link, useOutletContext } from "react-router";
 
 import { api, ErrorApi, mensajeDe } from "../api/cliente";
 import type { Lote, MovimientoGuardado, Producto } from "../api/tipos";
@@ -302,6 +302,9 @@ export function Entrada() {
         ) : (
           <p>Lea el código de barras de un {tipoPropio} para ver su stock.</p>
         )}
+        <p className="enlace-corregir">
+          ¿Se equivocó en un registro anterior? <Link to="/ajustes">Corregir movimientos</Link>
+        </p>
       </section>
 
       {dialogo === "nuevo" && (

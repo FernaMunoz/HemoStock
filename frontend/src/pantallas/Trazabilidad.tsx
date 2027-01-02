@@ -8,7 +8,6 @@ import type {
   Lista,
   Movimiento,
   Producto,
-  TipoMovimiento,
   UsuarioRegistrado,
 } from "../api/tipos";
 import { Campo } from "../componentes/Campo";
@@ -16,7 +15,7 @@ import { formatearFechaHora } from "../componentes/Marco";
 import { Mensaje } from "../componentes/Mensaje";
 import { Periodo } from "../componentes/Periodo";
 import { AbrirFila, Encabezado, Paginas, Seleccion, type Columna } from "../componentes/Tabla";
-import { mostrarFecha, NOMBRE_MOTIVO, NOMBRE_TIPO } from "../formato";
+import { conSigno, mostrarFecha, mostrarMotivo, NOMBRE_MOVIMIENTO, NOMBRE_TIPO } from "../formato";
 import { seleccionar } from "../registro";
 
 const COLUMNAS: Columna[] = [
@@ -30,13 +29,6 @@ const COLUMNAS: Columna[] = [
   { clave: "motivo", nombre: "Motivo" },
 ];
 
-const MOVIMIENTOS: Record<TipoMovimiento, string> = {
-  entrada: "Entrada",
-  uso: "Uso",
-  baja: "Baja",
-  ajuste: "Ajuste",
-};
-
 /** Producto o lote del que se consulta el historial. Una alerta puede abrir la pantalla con uno. */
 export interface Criterio {
   parametro: "producto" | "lote" | "codigoLote";
@@ -45,10 +37,6 @@ export interface Criterio {
 }
 
 const SIN_FILTROS = { desde: "", hasta: "", usuario: "", tipo: "" };
-
-const conSigno = (n: number) => `${n > 0 ? "+" : "−"}${Math.abs(n).toLocaleString("es-CL")}`;
-const mostrarMotivo = (m: Movimiento) =>
-  m.motivo === null ? "—" : m.tipo === "baja" ? (NOMBRE_MOTIVO[m.motivo] ?? m.motivo) : m.motivo;
 
 /** Trae todas las páginas: la lista de funcionarios es corta. */
 async function traerUsuarios() {
@@ -251,7 +239,7 @@ export function Trazabilidad() {
             alCambiar={(tipo) => filtrar({ tipo })}
           >
             <option value="">Todos</option>
-            {Object.entries(MOVIMIENTOS).map(([valor, nombre]) => (
+            {Object.entries(NOMBRE_MOVIMIENTO).map(([valor, nombre]) => (
               <option key={valor} value={valor}>
                 {nombre}
               </option>
@@ -336,7 +324,7 @@ export function Trazabilidad() {
                           </AbrirFila>
                         </td>
                         <td>
-                          {MOVIMIENTOS[m.tipo]}
+                          {NOMBRE_MOVIMIENTO[m.tipo]}
                           {m.ajusteId !== null && <small> (corregido)</small>}
                         </td>
                         <td>{m.producto.nombre}</td>

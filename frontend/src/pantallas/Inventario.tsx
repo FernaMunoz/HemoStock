@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
+import { Link } from "react-router";
 
 import { api, mensajeDe } from "../api/cliente";
 import type { EstadoProducto, Lista, Lote, ProductoInventario, TipoProducto } from "../api/tipos";
@@ -266,6 +267,11 @@ export function Inventario() {
                         <tr className="tabla-detalle">
                           <td colSpan={COLUMNAS.length}>
                             <Lotes producto={p} />
+                            {p.tipo === TIPO_DEL_ROL[sesion!.usuario.rol] && (
+                              <Link to="/ajustes" state={{ productoId: p.id }}>
+                                Ver o corregir sus movimientos
+                              </Link>
+                            )}
                           </td>
                         </tr>
                       )}

@@ -89,7 +89,7 @@ export function Marco({ sesion }: { sesion: DatosSesion }) {
           <img className="logo-icono" src="/icono.png" alt="" />
         </Link>
         <nav aria-label="Menú principal">
-          {MENU.filter((o) => o.roles.includes(usuario.rol)).map(({ ruta, titulo, icono: Icono }) => (
+          {MENU.filter((o) => !o.oculta && o.roles.includes(usuario.rol)).map(({ ruta, titulo, icono: Icono }) => (
             <NavLink key={ruta} to={ruta} end className="menu-opcion" title={titulo} aria-label={conContador(ruta, titulo)}>
               <Icono size={20} aria-hidden />
               <span className="menu-texto">{titulo}</span>

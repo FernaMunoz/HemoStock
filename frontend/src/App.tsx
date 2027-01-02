@@ -4,6 +4,7 @@ import { Route, Routes } from "react-router";
 import { Marco } from "./componentes/Marco";
 import { Mensaje } from "./componentes/Mensaje";
 import { MENU } from "./menu";
+import { Ajustes } from "./pantallas/Ajustes";
 import { Alertas } from "./pantallas/Alertas";
 import { Entrada } from "./pantallas/Entrada";
 import { Inventario } from "./pantallas/Inventario";
@@ -18,6 +19,7 @@ const PANTALLAS: Record<string, JSX.Element> = {
   "/": <Inicio />,
   "/entrada": <Entrada />,
   "/salida": <Salida />,
+  "/ajustes": <Ajustes />,
   "/inventario": <Inventario />,
   "/alertas": <Alertas />,
   "/trazabilidad": <Trazabilidad />,
