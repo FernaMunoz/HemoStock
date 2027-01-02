@@ -33,7 +33,9 @@ def cerrar_sesion(db: Session, token: str) -> None:
         registrar(db, "logout", {}, sesion.usuario_id)
 
 
-def obtener_sesion_activa(db: Session, token: str) -> tuple[Sesion, Usuario]:
+def obtener_sesion_activa(
+    db: Session, token: str, renovar: bool = True
+) -> tuple[Sesion, Usuario]:
     sesion = (
         db.query(Sesion).filter(Sesion.token == token, Sesion.cerrada == False).first()  # noqa: E712
     )
@@ -61,8 +63,9 @@ def obtener_sesion_activa(db: Session, token: str) -> tuple[Sesion, Usuario]:
         )
 
     # Se guarda de inmediato para que también las consultas renueven la sesión
-    sesion.ultima_actividad = ahora()
-    db.commit()
+    if renovar:
+        sesion.ultima_actividad = ahora()
+        db.commit()
     return sesion, usuario
 
 

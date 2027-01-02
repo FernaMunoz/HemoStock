@@ -6,6 +6,7 @@ from app.db import get_db
 from app.modules.alerta.alerta_model import TipoAlerta
 from app.modules.alerta.alerta_schema import AlertaListResponse
 from app.modules.alerta.alerta_service import get_alertas, marcar_revisada
+from app.modules.producto.producto_model import TipoProducto
 from app.security import SesionActual
 
 router = APIRouter(tags=["alertas"])
@@ -16,11 +17,19 @@ def listar_alertas(
     sesion_actual: SesionActual,
     activa: bool = Query(default=True),
     tipo: TipoAlerta | None = Query(default=None),
+    tipo_producto: TipoProducto | None = Query(default=None, alias="tipoProducto"),
     pagina: int = Query(default=1, ge=1),
     db: Session = Depends(get_db),
 ) -> AlertaListResponse:
     _, usuario = sesion_actual
-    return get_alertas(db, usuario, activa=activa, tipo=tipo, pagina=pagina)
+    return get_alertas(
+        db,
+        usuario,
+        activa=activa,
+        tipo=tipo,
+        pagina=pagina,
+        tipo_producto=tipo_producto,
+    )
 
 
 @router.patch("/alertas/{alerta_id}/revisada")

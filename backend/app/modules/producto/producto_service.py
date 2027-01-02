@@ -29,23 +29,23 @@ def _tipo_para_rol(rol: RolUsuario) -> TipoProducto:
     return TipoProducto.insumo if rol == RolUsuario.tens else TipoProducto.reactivo
 
 
-def _calcular_estado(
-    producto: Producto,
-    lotes_con_stock: list[Lote],
-    stock_disp: int,
-    config: Configuracion,
-) -> EstadoProducto:
+def calcular_estados(
+    stock_minimo: int | None, lotes_con_stock: list[Lote], plazo_aviso_dias: int
+) -> list[EstadoProducto]:
+    """Todas las condiciones que cumple el producto, de la más a la menos urgente (RF-08)."""
     hoy = fecha_hoy()
-    if any(l.fecha_vencimiento <= hoy for l in lotes_con_stock):
-        return "vencido"
-    if any(
-        0 < (l.fecha_vencimiento - hoy).days <= config.plazo_aviso_dias
-        for l in lotes_con_stock
-    ):
-        return "por_vencer"
-    if producto.stock_minimo is not None and stock_disp <= producto.stock_minimo:
-        return "stock_bajo"
-    return "disponible"
+    dias = [(lote.fecha_vencimiento - hoy).days for lote in lotes_con_stock]
+    disponible = sum(
+        lote.stock for lote in lotes_con_stock if lote.fecha_vencimiento > hoy
+    )
+    estados: list[EstadoProducto] = []
+    if any(d <= 0 for d in dias):
+        estados.append("vencido")
+    if any(0 < d <= plazo_aviso_dias for d in dias):
+        estados.append("por_vencer")
+    if stock_minimo is not None and disponible <= stock_minimo:
+        estados.append("stock_bajo")
+    return estados or ["disponible"]
 
 
 def _to_producto_out(db: Session, producto: Producto, config: Configuracion) -> ProductoOut:
@@ -56,7 +56,9 @@ def _to_producto_out(db: Session, producto: Producto, config: Configuracion) -> 
     stock_disp = sum(
         l.stock for l in lotes_con_stock if l.fecha_vencimiento > hoy
     )
-    estado = _calcular_estado(producto, lotes_con_stock, stock_disp, config)
+    estados = calcular_estados(
+        producto.stock_minimo, lotes_con_stock, config.plazo_aviso_dias
+    )
     return ProductoOut(
         id=producto.id,
         codigo_barras=producto.codigo_barras,
@@ -65,7 +67,8 @@ def _to_producto_out(db: Session, producto: Producto, config: Configuracion) -> 
         unidad_medida=producto.unidad_medida,
         stock_minimo=producto.stock_minimo,
         stock_disponible=stock_disp,
-        estado=estado,
+        estado=estados[0],
+        estados=estados,
         activo=producto.activo,
     )
 

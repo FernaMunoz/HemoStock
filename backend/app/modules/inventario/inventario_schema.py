@@ -12,6 +12,7 @@ class ProductoInventarioOut(BaseSchema):
     stock_minimo: int | None
     stock_disponible: int
     estado: str
+    estados: list[str]
     activo: bool
     proximo_vencimiento: date | None
 

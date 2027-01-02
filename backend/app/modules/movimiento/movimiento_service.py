@@ -4,7 +4,7 @@ from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Query, Session
 
 from app.errors import ErrorNegocio
 
@@ -460,6 +460,7 @@ def _to_movimiento_out(
         fecha_hora=m.fecha_hora,
         documento_respaldo=m.documento_respaldo,
         motivo=m.motivo,
+        comentario=m.comentario,
         movimiento_original_id=m.movimiento_original_id,
         ajuste_id=ajuste.id if ajuste else None,
     )
@@ -481,6 +482,7 @@ def get_movimientos(
     usuario_id: int | None = None,
     tipo: TipoMovimiento | None = None,
     pagina: int = 1,
+    codigo_lote: str | None = None,
 ) -> tuple[list[MovimientoOut], int]:
     if desde is not None and hasta is not None and desde > hasta:
         raise ErrorNegocio(
@@ -499,6 +501,15 @@ def get_movimientos(
     if lote_id is not None:
         query = query.filter(Movimiento.lote_id == lote_id)
 
+    if codigo_lote is not None:
+        query = query.filter(
+            Movimiento.lote_id.in_(
+                select(Lote.id).where(
+                    func.lower(Lote.codigo_lote) == codigo_lote.strip().lower()
+                )
+            )
+        )
+
     if desde is not None:
         dt_desde = datetime.combine(desde, time.min).replace(tzinfo=_SANTIAGO)
         query = query.filter(Movimiento.fecha_hora >= dt_desde)
@@ -515,6 +526,30 @@ def get_movimientos(
 
     query = query.order_by(Movimiento.fecha_hora.asc(), Movimiento.id.asc())
 
+    return _paginar_historial(db, query, pagina)
+
+
+def get_movimientos_producto(
+    db: Session, producto_id: int, usuario: Usuario, pagina: int = 1
+) -> tuple[list[MovimientoOut], int]:
+    """Historial de un producto, para elegir el movimiento que se va a ajustar (RF-12)."""
+    producto = db.query(Producto).filter(Producto.id == producto_id).first()
+    if producto is None:
+        raise ErrorNegocio("NO_ENCONTRADO", "No se encontró el producto.", 404)
+    _verificar_tipo_producto(db, usuario, producto)
+
+    query = (
+        db.query(Movimiento)
+        .join(Lote, Movimiento.lote_id == Lote.id)
+        .filter(Lote.producto_id == producto_id)
+        .order_by(Movimiento.fecha_hora.desc(), Movimiento.id.desc())
+    )
+    return _paginar_historial(db, query, pagina)
+
+
+def _paginar_historial(
+    db: Session, query: Query[Movimiento], pagina: int
+) -> tuple[list[MovimientoOut], int]:
     total = query.count()
     movimientos = (
         query.offset((pagina - 1) * _POR_PAGINA_HISTORIAL)

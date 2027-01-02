@@ -13,10 +13,12 @@ from app.modules.movimiento.movimiento_model import TipoMovimiento
 from app.modules.movimiento.movimiento_schema import (
     AjusteRequest,
     EntradaRequest,
+    MovimientoOut,
     SalidaRequest,
 )
 from app.modules.movimiento.movimiento_service import (
     get_movimientos,
+    get_movimientos_producto,
     get_movimientos_recientes,
     registrar_ajuste,
     registrar_entrada,
@@ -85,6 +87,7 @@ def listar_movimientos(
     sesion_usuario: tuple = Depends(require_rol(RolUsuario.jefatura)),
     producto: int | None = Query(default=None),
     lote: int | None = Query(default=None),
+    codigo_lote: str | None = Query(default=None, alias="codigoLote"),
     desde: date | None = Query(default=None),
     hasta: date | None = Query(default=None),
     usuario: int | None = Query(default=None),
@@ -96,12 +99,31 @@ def listar_movimientos(
         db,
         producto_id=producto,
         lote_id=lote,
+        codigo_lote=codigo_lote,
         desde=desde,
         hasta=hasta,
         usuario_id=usuario,
         tipo=tipo,
         pagina=pagina,
     )
+    return _respuesta_paginada(items, total, pagina)
+
+
+@router.get("/productos/{producto_id}/movimientos")
+def listar_movimientos_producto(
+    producto_id: int,
+    sesion_usuario: tuple = Depends(require_rol(RolUsuario.tens, RolUsuario.tm)),
+    pagina: int = Query(default=1, ge=1),
+    db: Session = Depends(get_db),
+) -> JSONResponse:
+    _, usuario = sesion_usuario
+    items, total = get_movimientos_producto(db, producto_id, usuario, pagina)
+    return _respuesta_paginada(items, total, pagina)
+
+
+def _respuesta_paginada(
+    items: list[MovimientoOut], total: int, pagina: int
+) -> JSONResponse:
     return JSONResponse(
         content={
             "items": [m.model_dump(mode="json", by_alias=True) for m in items],

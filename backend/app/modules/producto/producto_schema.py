@@ -18,6 +18,7 @@ class ProductoOut(BaseSchema):
     stock_minimo: int | None
     stock_disponible: int
     estado: EstadoProducto
+    estados: list[EstadoProducto]
     activo: bool
 
 

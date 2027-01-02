@@ -148,6 +148,7 @@ def get_alertas(
     activa: bool = True,
     tipo: TipoAlerta | None = None,
     pagina: int = 1,
+    tipo_producto: TipoProducto | None = None,
 ) -> AlertaListResponse:
     hoy = fecha_hoy()
 
@@ -176,6 +177,8 @@ def get_alertas(
     query = base.filter(Alerta.activa == activa)
     if tipo is not None:
         query = query.filter(Alerta.tipo == tipo)
+    if tipo_producto is not None:
+        query = query.filter(Producto.tipo == tipo_producto)
 
     total = query.count()
     alertas = (

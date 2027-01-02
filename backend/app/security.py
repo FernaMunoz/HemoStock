@@ -13,6 +13,7 @@ from app.modules.usuario.usuario_model import RolUsuario, Usuario
 _ph = PasswordHasher()
 
 _COOKIE = "hemostock_sesion"
+_CONSULTA_AUTOMATICA = "X-Consulta-Automatica"
 
 
 # ---------------------------------------------------------------------------
@@ -45,7 +46,9 @@ def get_sesion_actual(
     token = request.cookies.get(_COOKIE)
     if not token:
         raise ErrorNegocio("NO_AUTENTICADO", "No hay sesión activa.", 401)
-    return obtener_sesion_activa(db, token)
+    # Las consultas que el frontend hace solo no cuentan como actividad (RF-04)
+    automatica = request.headers.get(_CONSULTA_AUTOMATICA, "").lower() == "true"
+    return obtener_sesion_activa(db, token, renovar=not automatica)
 
 
 SesionActual = Annotated[tuple[Sesion, Usuario], Depends(get_sesion_actual)]

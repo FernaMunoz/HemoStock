@@ -8,7 +8,7 @@ Sistema web de inventario de insumos y reactivos para el Servicio de Medicina Tr
 
 ## Estado de los requisitos
 
-Última revisión: 02/01/2027, sobre la rama `backend/fix-revision-srs`. Los requisitos están definidos en el SRS (`docs/`).
+Última revisión: 02/01/2027, sobre la rama `backend/rf-pendientes`. Los requisitos están definidos en el SRS (`docs/`).
 
 | Símbolo | Significado |
 |---|---|
@@ -16,7 +16,7 @@ Sistema web de inventario de insumos y reactivos para el Servicio de Medicina Tr
 | 🟡 | Cumplido en parte: se indica qué falta |
 | ⬜ | Sin comprobar |
 
-**Ningún requisito está completo todavía, porque falta el frontend.** La columna «Backend» indica si la API cumple el requisito.
+**Ningún requisito está completo todavía, porque falta el frontend.** La columna «Backend» indica si la API cumple el requisito. RF-02, RF-03, RF-04, RF-06, RF-08, RF-09 y RF-12 usan la versión 1.1 de `docs/api.md`, que aún es una propuesta pendiente de aprobación.
 
 ### Requisitos funcionales
 
@@ -25,17 +25,17 @@ Todos se comprobaron con pruebas automáticas (pytest) contra PostgreSQL 16. Los
 | ID | Requisito | Backend | Frontend | Cómo se comprobó | Qué falta en el backend |
 |---|---|---|---|---|---|
 | RF-01 | Registrar entrada de productos | ✅ | ⬜ | `test_entradas.py`, `test_sesiones_reales.py`: flujo normal, excepciones, reversión ante fallos y entradas simultáneas | — |
-| RF-02 | Registrar salida (uso o baja) | ✅ | ⬜ | `test_salidas.py`, `test_sesiones_reales.py`: uso, baja, lote vencido, stock insuficiente y salidas simultáneas | — |
-| RF-03 | Generar alertas de stock y vencimiento | ✅ | ⬜ | `test_alertas.py`, `test_correcciones.py`: creación, cierre, filtro por rol, marcar como revisada y lote que vence hoy | Prueba automática de la revisión diaria tras una caída |
-| RF-04 | Autenticar funcionarios | ✅ | ⬜ | `test_auth.py`, `test_sesiones_reales.py`: contraseña, tarjeta simulada, bloqueo tras 5 intentos y expiración a los 15 minutos | — |
+| RF-02 | Registrar salida (uso o baja) | ✅ | ⬜ | `test_salidas.py`, `test_sesiones_reales.py`: uso, baja, lote vencido, stock insuficiente y salidas simultáneas. `test_contrato_1_1.py`: comentario de la baja | — |
+| RF-03 | Generar alertas de stock y vencimiento | ✅ | ⬜ | `test_alertas.py`, `test_correcciones.py`: creación, cierre, filtro por rol, marcar como revisada y lote que vence hoy. `test_contrato_1_1.py`: filtro por tipo de producto. `test_sesiones_reales.py`: revisión diaria tras una caída | — |
+| RF-04 | Autenticar funcionarios | ✅ | ⬜ | `test_auth.py`, `test_sesiones_reales.py`: contraseña, tarjeta simulada, bloqueo tras 5 intentos, expiración a los 15 minutos y consultas automáticas que no renuevan la sesión | — |
 | RF-05 | Restringir funciones según el rol | ✅ | ⬜ | Pruebas de rechazo por rol y por tipo de producto en cada módulo; `test_sesiones_reales.py` comprueba que los rechazos queden registrados | — |
-| RF-06 | Registrar y editar productos | 🟡 | ⬜ | `test_productos.py`, `test_correcciones.py`: crear, editar, desactivar y código duplicado | Una ruta para listar los productos inactivos y poder reactivarlos |
+| RF-06 | Registrar y editar productos | ✅ | ⬜ | `test_productos.py`, `test_correcciones.py`, `test_contrato_1_1.py`: crear, editar, desactivar, reactivar y código duplicado | — |
 | RF-07 | Gestionar cuentas de usuario | ✅ | ⬜ | `test_usuarios.py`, `test_correcciones.py`: crear, editar, desactivar, duplicados y única jefatura | — |
-| RF-08 | Consultar el inventario | 🟡 | ⬜ | `test_inventario.py`: búsqueda, filtros, estados y orden | Mostrar todos los estados que se cumplan y buscar por lote o vencimiento |
-| RF-09 | Consultar el historial | ✅ | ⬜ | `test_historial.py`: filtros, período, orden y stock después de cada movimiento | — |
+| RF-08 | Consultar el inventario | ✅ | ⬜ | `test_inventario.py`, `test_contrato_1_1.py`: búsqueda por nombre, código y lote, filtro por vencimiento, todos los estados y orden | — |
+| RF-09 | Consultar el historial | ✅ | ⬜ | `test_historial.py`, `test_contrato_1_1.py`: filtros, código de lote, período, orden y stock después de cada movimiento | — |
 | RF-10 | Generar reportes | ✅ | ⬜ | `test_reportes.py`, `test_correcciones.py`: cálculo del consumo, PDF, Excel y filtros del encabezado | — |
 | RF-11 | Configurar parámetros de alerta | ✅ | ⬜ | `test_configuracion.py`, `test_correcciones.py`: rangos, productos pendientes y cambio de hora sin reiniciar | — |
-| RF-12 | Registrar ajuste de movimiento | 🟡 | ⬜ | `test_ajustes.py`: entrada, uso, ajuste repetido, motivo y stock negativo | El TENS y el TM solo ven sus últimos 20 movimientos; el SRS parte del historial del producto |
+| RF-12 | Registrar ajuste de movimiento | ✅ | ⬜ | `test_ajustes.py`, `test_contrato_1_1.py`: entrada, uso, ajuste repetido, motivo, stock negativo e historial del producto | — |
 
 ### Requisitos no funcionales
 
@@ -51,7 +51,7 @@ Todos se comprobaron con pruebas automáticas (pytest) contra PostgreSQL 16. Los
 
 ### Repetir las pruebas
 
-Última ejecución: **202 pruebas aprobadas, 0 fallidas** (02/01/2027, Python 3.13, Windows 11).
+Última ejecución: **220 pruebas aprobadas, 0 fallidas** (02/01/2027, Python 3.13, Windows 11).
 
 ```bash
 docker compose up -d db

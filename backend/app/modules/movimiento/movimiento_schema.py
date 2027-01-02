@@ -159,5 +159,6 @@ class MovimientoOut(BaseSchema):
     fecha_hora: datetime
     documento_respaldo: str | None
     motivo: str | None
+    comentario: str | None
     movimiento_original_id: int | None
     ajuste_id: int | None

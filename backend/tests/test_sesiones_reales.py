@@ -9,23 +9,28 @@ abre y cierra la suya, y los datos se borran al terminar cada prueba.
 import uuid
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from threading import Barrier
 
 import pytest
+from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi.testclient import TestClient
 from sqlalchemy import func, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
+from app import jobs
 from app.base import Base
+from app.config import settings
 from app.db import get_db
 from app.main import app
+from app.modules.alerta.alerta_model import Alerta, TipoAlerta
+from app.modules.configuracion.configuracion_model import Configuracion
 from app.modules.lote.lote_model import Lote
 from app.modules.movimiento.movimiento_model import Movimiento
 from app.modules.producto.producto_model import Producto, TipoProducto, UnidadMedida
 from app.modules.registro_actividad.registro_actividad_model import RegistroActividad
 from app.modules.usuario.usuario_model import RolUsuario
-from app.reloj import ahora, fijar_ahora
+from app.reloj import ahora, fecha_hoy, fijar_ahora
 from tests.conftest import _crear_usuario, test_engine
 
 _HILOS = 8
@@ -144,6 +149,56 @@ def test_consultar_renueva_la_sesion(bd_real: None, url: str) -> None:
         assert cliente.get(url).status_code == 200
     fijar_ahora(inicio + timedelta(minutes=46))
     assert cliente.get(url).json()["error"] == "SESION_EXPIRADA"
+
+
+def test_consulta_automatica_no_renueva_la_sesion(bd_real: None) -> None:
+    cliente, _ = _login()
+    inicio = ahora()
+    automatica = {"X-Consulta-Automatica": "true"}
+    for minutos in (5, 10, 14):
+        fijar_ahora(inicio + timedelta(minutes=minutos))
+        assert cliente.get("/api/alertas", headers=automatica).status_code == 200
+    fijar_ahora(inicio + timedelta(minutes=16))
+    resp = cliente.get("/api/alertas", headers=automatica)
+    assert resp.json()["error"] == "SESION_EXPIRADA"
+
+
+# --- RF-03: revisión diaria ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("hora_arranque", "dias_desde_ultima", "se_ejecuta"),
+    [(8, 1, True), (8, 3, True), (6, 1, False), (8, 0, False)],
+)
+def test_revision_diaria_se_recupera_tras_una_caida(
+    bd_real: None,
+    monkeypatch: pytest.MonkeyPatch,
+    hora_arranque: int,
+    dias_desde_ultima: int,
+    se_ejecuta: bool,
+) -> None:
+    """Al arrancar después de las 07:00 sin la revisión de hoy, se ejecuta enseguida."""
+    hoy = fecha_hoy()
+    ultima = hoy - timedelta(days=dias_desde_ultima)
+    with Session(test_engine) as s:
+        s.add(Configuracion(id=1, plazo_aviso_dias=30, hora_revision=time(7), ultima_revision=ultima))
+        lote = s.query(Lote).filter(Lote.codigo_lote == "L-REAL-INS").one()
+        lote.fecha_vencimiento = hoy - timedelta(days=1)  # venció durante la caída
+        s.commit()
+
+    monkeypatch.setattr("app.db.SessionLocal", sessionmaker(bind=test_engine, autoflush=False))
+    monkeypatch.setattr(settings, "habilitar_scheduler", True)
+    monkeypatch.setattr(jobs, "_scheduler", BackgroundScheduler(timezone="America/Santiago"))
+    fijar_ahora(ahora().replace(hour=hora_arranque, minute=0))
+    try:
+        jobs.iniciar_scheduler()
+    finally:
+        jobs.detener_scheduler()
+
+    with Session(test_engine) as s:
+        alertas = [a.tipo for a in s.query(Alerta).filter(Alerta.activa.is_(True))]
+        assert alertas == ([TipoAlerta.vencido] if se_ejecuta else [])
+        assert s.get(Configuracion, 1).ultima_revision == (hoy if se_ejecuta else ultima)
 
 
 # --- RF-05 ------------------------------------------------------------------

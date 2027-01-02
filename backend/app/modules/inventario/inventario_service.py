@@ -1,6 +1,6 @@
 from datetime import date
 
-from sqlalchemy import or_
+from sqlalchemy import ColumnElement, exists, or_
 from sqlalchemy.orm import Session
 
 from app.errors import ErrorNegocio
@@ -11,24 +11,42 @@ from app.modules.inventario.inventario_schema import (
 )
 from app.modules.lote.lote_model import Lote
 from app.modules.producto.producto_model import Producto, TipoProducto
+from app.modules.producto.producto_schema import EstadoProducto
+from app.modules.producto.producto_service import calcular_estados
 from app.reloj import fecha_hoy
 
 _POR_PAGINA = 20
+
+
+def _tiene_lote(*condiciones: ColumnElement[bool]) -> ColumnElement[bool]:
+    """El producto tiene algún lote con stock que cumple todas las condiciones."""
+    return exists().where(Lote.producto_id == Producto.id, Lote.stock > 0, *condiciones)
 
 
 def get_inventario(
     db: Session,
     q: str | None = None,
     tipo: TipoProducto | None = None,
-    estado: str | None = None,
+    estado: EstadoProducto | None = None,
     orden: str = "nombre",
     pagina: int = 1,
+    vence_desde: date | None = None,
+    vence_hasta: date | None = None,
+    activo: bool = True,
 ) -> InventarioListResponse:
+    if vence_desde is not None and vence_hasta is not None and vence_desde > vence_hasta:
+        raise ErrorNegocio(
+            "PERIODO_INVALIDO",
+            "La fecha inicial no puede ser posterior a la fecha final.",
+            400,
+            campo="venceDesde",
+        )
+
     hoy = fecha_hoy()
     config = db.query(Configuracion).filter(Configuracion.id == 1).first()
     plazo = config.plazo_aviso_dias if config else 30
 
-    query = db.query(Producto).filter(Producto.activo == True)  # noqa: E712
+    query = db.query(Producto).filter(Producto.activo == activo)
 
     if tipo is not None:
         query = query.filter(Producto.tipo == tipo)
@@ -45,12 +63,21 @@ def get_inventario(
             or_(
                 Producto.nombre.ilike(f"%{q}%"),
                 Producto.codigo_barras.ilike(f"%{q}%"),
+                _tiene_lote(Lote.codigo_lote.ilike(f"%{q}%")),
             )
         )
 
+    if vence_desde is not None or vence_hasta is not None:
+        rango = []
+        if vence_desde is not None:
+            rango.append(Lote.fecha_vencimiento >= vence_desde)
+        if vence_hasta is not None:
+            rango.append(Lote.fecha_vencimiento <= vence_hasta)
+        query = query.filter(_tiene_lote(*rango))
+
     productos = query.all()
 
-    items_raw: list[tuple[Producto, int, date | None, str]] = []
+    items_raw: list[tuple[Producto, int, date | None, list[EstadoProducto]]] = []
     for producto in productos:
         lotes = (
             db.query(Lote)
@@ -58,26 +85,15 @@ def get_inventario(
             .all()
         )
 
-        vigentes = [l for l in lotes if l.fecha_vencimiento > hoy]
-        vencidos_con_stock = [l for l in lotes if l.fecha_vencimiento <= hoy]
+        vigentes = [lote for lote in lotes if lote.fecha_vencimiento > hoy]
+        stock_disp = sum(lote.stock for lote in vigentes)
+        proximo_vc = min((lote.fecha_vencimiento for lote in vigentes), default=None)
+        estados = calcular_estados(producto.stock_minimo, lotes, plazo)
 
-        stock_disp = sum(l.stock for l in vigentes)
-        fechas_vigentes = [l.fecha_vencimiento for l in vigentes]
-        proximo_vc: date | None = min(fechas_vigentes) if fechas_vigentes else None
-
-        if vencidos_con_stock:
-            est = "vencido"
-        elif any((l.fecha_vencimiento - hoy).days <= plazo for l in vigentes):
-            est = "por_vencer"
-        elif producto.stock_minimo is not None and stock_disp <= producto.stock_minimo:
-            est = "stock_bajo"
-        else:
-            est = "disponible"
-
-        items_raw.append((producto, stock_disp, proximo_vc, est))
+        items_raw.append((producto, stock_disp, proximo_vc, estados))
 
     if estado is not None:
-        items_raw = [(p, sd, pv, e) for p, sd, pv, e in items_raw if e == estado]
+        items_raw = [item for item in items_raw if estado in item[3]]
 
     desc = orden.startswith("-")
     orden_campo = orden.lstrip("-")
@@ -104,11 +120,12 @@ def get_inventario(
             unidad_medida=p.unidad_medida.value,
             stock_minimo=p.stock_minimo,
             stock_disponible=sd,
-            estado=est,
+            estado=estados[0],
+            estados=estados,
             activo=p.activo,
             proximo_vencimiento=pv,
         )
-        for p, sd, pv, est in page_items
+        for p, sd, pv, estados in page_items
     ]
 
     return InventarioListResponse(
