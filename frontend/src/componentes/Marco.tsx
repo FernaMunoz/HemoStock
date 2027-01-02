@@ -24,7 +24,7 @@ function useAlertas(ruta: string): ContextoMarco {
     let vigente = true;
     const consultar = (automatica: boolean) =>
       api
-        .get<ListaAlertas>("/alertas", { automatica })
+        .get<ListaAlertas>("/alertas?orden=tipo", { automatica })
         .then((datos) => vigente && setAlertas(datos))
         .catch(() => {}); // sin conexión o sin sesión: ya se avisa en otra parte
     consultar(false);

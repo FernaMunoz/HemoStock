@@ -44,7 +44,7 @@ export function abrir(cambios: Record<string, Respuesta> = {}, ruta = "/") {
     "GET /api/auth/me": SIN_SESION,
     "POST /api/auth/login": [200, sesionDe("tens")],
     "POST /api/auth/logout": [204],
-    "GET /api/alertas": [200, ALERTAS],
+    "GET /api/alertas?orden=tipo": [200, ALERTAS],
     ...cambios,
   };
   const fetchSimulado = vi.fn(async (url: string, opciones: RequestInit) => {

@@ -1,12 +1,12 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronRight } from "lucide-react";
-import { Fragment, useEffect, useId, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 
 import { api, mensajeDe } from "../api/cliente";
 import type { EstadoProducto, Lista, Lote, ProductoInventario, TipoProducto } from "../api/tipos";
 import { Campo } from "../componentes/Campo";
 import { Estado, ESTADOS } from "../componentes/Estado";
 import { Mensaje } from "../componentes/Mensaje";
+import { AbrirFila, Encabezado, Paginas, Seleccion, type Columna } from "../componentes/Tabla";
 import { leerFecha, mostrarCantidad, mostrarFecha, mostrarPlazo, NOMBRE_TIPO } from "../formato";
 import { TIPO_DEL_ROL } from "../menu";
 import { seleccionar } from "../registro";
@@ -16,15 +16,15 @@ import { useLectura } from "../sesion/useLectura";
 const ESPERA_AL_ESCRIBIR_MS = 300;
 const ERROR_CONSULTA = "No es posible consultar el stock en este momento.";
 
-const COLUMNAS = [
-  ["nombre", "Producto"],
-  ["tipo", "Tipo"],
-  ["loteProximo", "Lote que vence primero"],
-  ["proximoVencimiento", "Vencimiento"],
-  ["stockDisponible", "Stock disponible"],
-  ["stockMinimo", "Stock mínimo"],
-  ["estado", "Estado"],
-] as const;
+const COLUMNAS: Columna[] = [
+  { clave: "nombre", nombre: "Producto" },
+  { clave: "tipo", nombre: "Tipo" },
+  { clave: "loteProximo", nombre: "Lote que vence primero" },
+  { clave: "proximoVencimiento", nombre: "Vencimiento" },
+  { clave: "stockDisponible", nombre: "Stock disponible", numero: true },
+  { clave: "stockMinimo", nombre: "Stock mínimo", numero: true },
+  { clave: "estado", nombre: "Estado" },
+];
 
 interface Filtros {
   q: string;
@@ -166,12 +166,9 @@ export function Inventario() {
       filtrar(leidas);
   }
 
-  const columna = filtros.orden.replace("-", "");
-  const descendente = filtros.orden.startsWith("-");
   const conFiltros = Boolean(
     filtros.tipo || filtros.estado || filtros.venceDesde || filtros.venceHasta,
   );
-  const paginas = lista ? Math.max(1, Math.ceil(lista.total / lista.porPagina)) : 1;
 
   const campoFecha = (campo: keyof typeof SIN_FECHAS, etiqueta: string) => (
     <Campo
@@ -263,55 +260,23 @@ export function Inventario() {
           {lista !== null && lista.total > 0 && (
             <div className="tabla-marco">
               <table className="tabla">
-                <thead>
-                  <tr>
-                    {COLUMNAS.map(([clave, nombre]) => {
-                      const activa = columna === clave;
-                      const Icono = !activa ? ArrowUpDown : descendente ? ArrowDown : ArrowUp;
-                      return (
-                        <th
-                          key={clave}
-                          scope="col"
-                          className={clave.startsWith("stock") ? "numero" : undefined}
-                          aria-sort={
-                            activa ? (descendente ? "descending" : "ascending") : undefined
-                          }
-                        >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              filtrar({ orden: activa && !descendente ? `-${clave}` : clave })
-                            }
-                          >
-                            {nombre}
-                            <Icono size={14} aria-hidden />
-                          </button>
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
+                <Encabezado
+                  columnas={COLUMNAS}
+                  orden={filtros.orden}
+                  alOrdenar={(orden) => filtrar({ orden })}
+                />
                 <tbody>
                   {lista.items.map((p) => (
                     <Fragment key={p.id}>
                       <tr>
                         <td>
-                          <button
-                            type="button"
-                            className="tabla-abrir"
-                            aria-expanded={abierto === p.id}
-                            onClick={() => setAbierto(abierto === p.id ? null : p.id)}
+                          <AbrirFila
+                            abierto={abierto === p.id}
+                            alCambiar={() => setAbierto(abierto === p.id ? null : p.id)}
                           >
-                            {abierto === p.id ? (
-                              <ChevronDown size={18} aria-hidden />
-                            ) : (
-                              <ChevronRight size={18} aria-hidden />
-                            )}
-                            <span>
-                              <strong>{p.nombre}</strong>
-                              <small>{p.codigoBarras}</small>
-                            </span>
-                          </button>
+                            <strong>{p.nombre}</strong>
+                            <small>{p.codigoBarras}</small>
+                          </AbrirFila>
                         </td>
                         <td>{NOMBRE_TIPO[p.tipo]}</td>
                         <td>{p.loteProximo ?? "—"}</td>
@@ -343,51 +308,17 @@ export function Inventario() {
               </table>
             </div>
           )}
-          {lista !== null && paginas > 1 && (
-            <nav className="tabla-pie" aria-label="Páginas">
-              <button
-                type="button"
-                className="boton boton-secundario"
-                disabled={filtros.pagina <= 1}
-                onClick={() => filtrar({ pagina: filtros.pagina - 1 })}
-              >
-                Anterior
-              </button>
-              <span>
-                Página {lista.pagina} de {paginas}
-              </span>
-              <button
-                type="button"
-                className="boton boton-secundario"
-                disabled={filtros.pagina >= paginas}
-                onClick={() => filtrar({ pagina: filtros.pagina + 1 })}
-              >
-                Siguiente
-              </button>
-            </nav>
+          {lista !== null && (
+            <Paginas
+              pagina={filtros.pagina}
+              total={lista.total}
+              porPagina={lista.porPagina}
+              alCambiar={(pagina) => filtrar({ pagina })}
+            />
           )}
         </section>
       )}
     </>
-  );
-}
-
-interface PropsSeleccion {
-  etiqueta: string;
-  valor: string;
-  alCambiar: (valor: string) => void;
-  children: ReactNode;
-}
-
-function Seleccion({ etiqueta, valor, alCambiar, children }: PropsSeleccion) {
-  const id = useId();
-  return (
-    <div className="campo">
-      <label htmlFor={id}>{etiqueta}</label>
-      <select id={id} value={valor} onChange={(e) => alCambiar(e.target.value)}>
-        {children}
-      </select>
-    </div>
   );
 }
 

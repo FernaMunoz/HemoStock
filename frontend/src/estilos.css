@@ -485,6 +485,10 @@ button {
   text-align: left;
 }
 
+.tabla .sin-cortar {
+  white-space: nowrap;
+}
+
 .tabla .numero {
   text-align: right;
 }
@@ -769,6 +773,8 @@ button {
 }
 
 .resumen .tarjeta {
+  height: 100%;
+  text-decoration: none;
   display: grid;
   grid-template-columns: auto 1fr;
   align-items: center;
@@ -800,6 +806,52 @@ button {
 
 .resumen strong {
   color: var(--texto);
+}
+
+.resumen .tarjeta:hover {
+  background: var(--fondo);
+}
+
+.urgentes {
+  display: grid;
+  gap: 12px;
+}
+
+.urgentes ul {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+.urgentes li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.urgentes .estado {
+  min-width: 104px;
+}
+
+.urgentes a {
+  justify-self: start;
+  color: var(--azul);
+  font-weight: 600;
+}
+
+.boton-corto {
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+.revisada {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tabla-detalle .detalle + .boton {
+  margin-top: 12px;
 }
 
 /* Pantallas angostas o con zoom: el menú queda solo con íconos */

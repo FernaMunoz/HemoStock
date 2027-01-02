@@ -18,8 +18,24 @@ export type Credenciales = { nombreUsuario: string; contrasena: string } | { idT
 
 export type TipoAlerta = "stock_bajo" | "proximo_vencimiento" | "vencido";
 
-export interface ListaAlertas {
-  total: number;
+export interface Alerta {
+  id: number;
+  tipo: TipoAlerta;
+  producto: { id: number; nombre: string; tipo: TipoProducto };
+  /** Solo en las alertas de vencimiento, igual que `diasRestantes`. */
+  lote: { id: number; codigoLote: string; fechaVencimiento: string; stock: number } | null;
+  stockDisponible: number;
+  stockMinimo: number | null;
+  diasRestantes: number | null;
+  activa: boolean;
+  creadaEn: string;
+  revisadaPor: { id: number; nombreCompleto: string } | null;
+  revisadaEn: string | null;
+  cerradaEn: string | null;
+}
+
+export interface ListaAlertas extends Lista<Alerta> {
+  /** Alertas activas del rol, sin aplicar los filtros. */
   resumen: Record<TipoAlerta, number>;
 }
 

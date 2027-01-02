@@ -13,7 +13,8 @@ const opciones = () =>
 
 test("ingresa con usuario y contraseña y llega al inicio", async () => {
   const { enviado } = abrir({}, "/inventario");
-  expect(await screen.findByLabelText("Usuario")).toHaveFocus();
+  await screen.findByLabelText("Usuario");
+  await waitFor(() => expect(screen.getByLabelText("Usuario")).toHaveFocus());
   await userEvent.type(screen.getByLabelText("Usuario"), " tens1 ");
   await userEvent.type(screen.getByLabelText("Contraseña"), "hemostock123{Enter}");
   expect(await screen.findByRole("heading", { name: "Inicio" })).toBeVisible();
@@ -137,10 +138,10 @@ test("la consulta de cada 60 segundos no renueva la sesión y detecta que expir�
   const { respuestas, llamadas } = abrir({ "GET /api/auth/me": [200, sesionDe("tens")] });
   await screen.findByRole("link", { name: /4 activas/ });
   const automatica = (i: number) =>
-    (llamadas("GET /api/alertas")[i][1].headers as Record<string, string>)["X-Consulta-Automatica"];
+    (llamadas("GET /api/alertas?orden=tipo")[i][1].headers as Record<string, string>)["X-Consulta-Automatica"];
   expect(automatica(0)).toBeUndefined();
 
-  respuestas["GET /api/alertas"] = error(401, "SESION_EXPIRADA", "Su sesión expiró.");
+  respuestas["GET /api/alertas?orden=tipo"] = error(401, "SESION_EXPIRADA", "Su sesión expiró.");
   await act(() => vi.advanceTimersByTimeAsync(60_000));
   expect(automatica(1)).toBe("true");
   expect(await screen.findByText("Su sesión expiró. Ingrese nuevamente.")).toBeVisible();

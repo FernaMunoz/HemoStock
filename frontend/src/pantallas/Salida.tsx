@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
-import { useOutletContext } from "react-router";
+import { useLocation, useNavigate, useOutletContext } from "react-router";
 
 import { api, ErrorApi, mensajeDe } from "../api/cliente";
 import type { Lote, MovimientoGuardado, Producto } from "../api/tipos";
@@ -58,7 +58,17 @@ export function Salida() {
   const ultimaTecla = useRef(0);
   const antesDeLeer = useRef<Datos>(VACIO);
 
-  useEffect(() => buscador.current?.enfocar(), []);
+  // Una alerta de producto vencido abre la baja de su lote
+  const navegar = useNavigate();
+  const pedida = useLocation().state?.baja as { productoId: number; loteId: number } | undefined;
+  const bajaPedida = useRef(pedida);
+  useEffect(() => {
+    if (bajaPedida.current) {
+      buscador.current?.cargar(bajaPedida.current.productoId);
+      navegar(".", { replace: true, state: null }); // para no repetirla al recargar la página
+    } else buscador.current?.enfocar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // En un uso solo se muestran los lotes no vencidos; en una baja, todos
   const visibles = tipo === "uso" ? lotes.filter((l) => !estaVencido(l)) : lotes;
@@ -98,6 +108,9 @@ export function Salida() {
   function usarProducto(encontrado: Producto, actuales: Lote[]) {
     setProducto(encontrado);
     setLotes(actuales);
+    const vencido = actuales.find((l) => l.id === bajaPedida.current?.loteId);
+    bajaPedida.current = undefined;
+    if (vencido) return darDeBaja(vencido);
     setDatos({ ...VACIO, loteId: loteInicial(tipo, actuales) });
     setErrores({});
     enfocarDespues(enfocarLote);

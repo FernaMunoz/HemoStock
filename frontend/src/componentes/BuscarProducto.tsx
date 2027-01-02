@@ -13,6 +13,8 @@ export interface ControlBuscador {
   limpiar: () => void;
   buscar: (codigo: string) => void;
   rechazarTipo: (tipo: TipoProducto) => void;
+  /** Carga un producto ya conocido, por ejemplo desde una alerta. */
+  cargar: (productoId: number) => void;
 }
 
 interface Props {
@@ -63,16 +65,18 @@ export const BuscarProducto = forwardRef<ControlBuscador, Props>(
       }
     }
 
-    async function usar({ id }: Producto, vigente: () => boolean) {
+    async function usar(id: number, vigente: () => boolean) {
       const { producto, lotes } = await api.get<{ producto: Producto; lotes: Lote[] }>(
         `/productos/${id}/lotes?incluirVencidos=true`,
       );
-      if (vigente()) alEncontrar(producto, lotes);
+      if (!vigente()) return;
+      setTexto(producto.codigoBarras);
+      alEncontrar(producto, lotes);
     }
 
     function elegir(producto: Producto) {
       setTexto(producto.codigoBarras);
-      ejecutar((vigente) => usar(producto, vigente));
+      ejecutar((vigente) => usar(producto.id, vigente));
     }
 
     function buscar(valor: string, leido: boolean) {
@@ -89,7 +93,7 @@ export const BuscarProducto = forwardRef<ControlBuscador, Props>(
           );
           if (!vigente()) return;
           if (producto.tipo !== tipoPropio) return rechazarTipo(producto.tipo);
-          await usar(producto, vigente);
+          await usar(producto.id, vigente);
         } catch (e) {
           if (!(e instanceof ErrorApi) || e.codigo !== "PRODUCTO_NO_ENCONTRADO") throw e;
           // Lo que escribe una persona puede ser un nombre; lo que lee el lector, no
@@ -117,6 +121,7 @@ export const BuscarProducto = forwardRef<ControlBuscador, Props>(
       },
       buscar: (codigo) => buscar(codigo, true),
       rechazarTipo,
+      cargar: (id) => ejecutar((vigente) => usar(id, vigente)),
     }));
 
     return (
