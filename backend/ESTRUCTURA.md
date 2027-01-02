@@ -184,7 +184,7 @@ HemoStock/                          ← raíz del repositorio
 | `errors.py` | Define `ErrorNegocio` (la excepción que lanzan los servicios) y los tres manejadores globales de error. Los tres devuelven siempre el formato del contrato: `{"error": "CODIGO", "mensaje": "...", "campo": "..."}`. |
 | `security.py` | Funciones de contraseñas con argon2: `hashear_contrasena` (crear usuarios) y `verificar_contrasena` (login). Las dependencias de sesión y rol se agregan en RF-04. |
 | `jobs.py` | Stub para el job de APScheduler que revisará vencimientos y alertas diariamente. Se implementa en RF-03. |
-| `seed.py` | Carga datos de prueba: 3 usuarios, 10 insumos, 10 reactivos, lotes en los 4 estados posibles y 6 meses de movimientos. Es idempotente: si ya existen los datos, no los duplica. |
+| `seed.py` | Carga datos de prueba: 3 usuarios, 12 insumos, 12 reactivos (uno agotado y uno desactivado de cada tipo), lotes en los 4 estados posibles y combinados, y 6 meses de entradas, usos, bajas y ajustes, con sus alertas. Es idempotente: si ya existen los datos, no los duplica. |
 
 ---
 

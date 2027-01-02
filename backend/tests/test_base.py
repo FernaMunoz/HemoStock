@@ -181,13 +181,47 @@ def test_invariante_stock_con_movimientos(db):
 # ---------------------------------------------------------------------------
 
 
-def test_seed_idempotente(db):
-    """
-    Importamos seed y lo ejecutamos dos veces contra la base de prueba.
-    No debe lanzar excepción ni duplicar datos.
-    """
-    # Usamos una sesión separada para seed, ya que seed maneja su propia sesión.
-    # Aquí solo verificamos que se puede importar sin errores.
-    from app import seed as seed_module  # noqa: F401
+def test_seed_idempotente_y_con_todos_los_estados(db):
+    from app.modules.alerta.alerta_model import Alerta
+    from app.modules.producto.producto_service import calcular_estados
+    from app.seed import cargar
 
-    assert hasattr(seed_module, "seed")
+    def contar():
+        return [db.query(m).count() for m in (Usuario, Producto, Lote, Movimiento, Alerta)]
+
+    cargar(db)
+    primera = contar()
+    cargar(db)
+    assert contar() == primera
+
+    estados = {TipoProducto.insumo: set(), TipoProducto.reactivo: set()}
+    for producto in db.query(Producto).filter(Producto.activo.is_(True)):
+        lotes = db.query(Lote).filter(Lote.producto_id == producto.id, Lote.stock > 0).all()
+        estados[producto.tipo].add(tuple(calcular_estados(producto.stock_minimo, lotes, 30)))
+    for tipo, vistos in estados.items():
+        unicos = {e for combinacion in vistos for e in combinacion}
+        assert unicos == {"disponible", "stock_bajo", "por_vencer", "vencido"}, tipo
+        assert ("por_vencer", "stock_bajo") in vistos, tipo
+
+    assert {t for (t,) in db.query(Movimiento.tipo).distinct()} == set(TipoMovimiento)
+    for lote in db.query(Lote):
+        suma = (
+            db.query(func.sum(Movimiento.variacion_stock))
+            .filter(Movimiento.lote_id == lote.id)
+            .scalar()
+        )
+        assert lote.stock == suma, lote.codigo_lote
+
+    # Cada movimiento lo registró el rol que corresponde al tipo de producto
+    roles = (
+        db.query(Producto.tipo, Usuario.rol)
+        .select_from(Movimiento)
+        .join(Lote, Lote.id == Movimiento.lote_id)
+        .join(Producto, Producto.id == Lote.producto_id)
+        .join(Usuario, Usuario.id == Movimiento.usuario_id)
+        .distinct()
+    )
+    assert {tuple(r) for r in roles} == {
+        (TipoProducto.insumo, RolUsuario.tens),
+        (TipoProducto.reactivo, RolUsuario.tm),
+    }

@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
+from app.modules.alerta.alerta_service import _recalcular_para_producto
 from app.modules.configuracion.configuracion_model import Configuracion
 from app.modules.lote.lote_model import Lote
 from app.modules.movimiento.movimiento_model import Movimiento, TipoMovimiento
@@ -111,6 +112,8 @@ _INSUMOS = [
     ("INS-008", "Gasas estériles 10x10", UnidadMedida.caja, 50),
     ("INS-009", "Torniquetes", UnidadMedida.unidad, 10),
     ("INS-010", "Bolsas colectoras 450ml", UnidadMedida.unidad, None),  # sin stock_minimo
+    ("INS-011", "Parches adhesivos", UnidadMedida.caja, 5),  # agotado
+    ("INS-012", "Lancetas modelo antiguo", UnidadMedida.caja, 5),  # desactivado
 ]
 
 _REACTIVOS = [
@@ -124,7 +127,11 @@ _REACTIVOS = [
     ("REA-008", "Suero anti-IgG", UnidadMedida.frasco, 5),
     ("REA-009", "Suero albumina bovina 22%", UnidadMedida.frasco, 4),
     ("REA-010", "Bromelina", UnidadMedida.frasco, 5),
+    ("REA-011", "Solución LISS", UnidadMedida.frasco, 4),  # agotado
+    ("REA-012", "Control de grupo modelo antiguo", UnidadMedida.kit, 2),  # desactivado
 ]
+
+_INACTIVOS = {"INS-012", "REA-012"}
 
 
 def _seed_productos(
@@ -149,7 +156,7 @@ def _seed_productos(
                 tipo=TipoProducto.insumo,
                 unidad_medida=unidad,
                 stock_minimo=stock_min,
-                activo=True,
+                activo=codigo not in _INACTIVOS,
                 creado_por=tens.id,
                 creado_en=_ahora(),
             )
@@ -164,7 +171,7 @@ def _seed_productos(
                 tipo=TipoProducto.reactivo,
                 unidad_medida=unidad,
                 stock_minimo=stock_min,
-                activo=True,
+                activo=codigo not in _INACTIVOS,
                 creado_por=tm.id,
                 creado_en=_ahora(),
             )
@@ -182,6 +189,7 @@ def _seed_productos(
 
 # (codigo_producto, codigo_lote, fecha_vencimiento, stock_final, movimientos)
 # movimientos: lista de (dias_atras, tipo, cantidad, doc_o_motivo)
+# Un ajuste corrige el movimiento anterior de la lista y su cantidad es la corregida.
 _LOTES_DATA = [
     # Insumos
     # INS-001 Guantes M: histórico con entradas y usos → estado disponible
@@ -259,6 +267,82 @@ _LOTES_DATA = [
     ("REA-009", "LREA009-01", date(2027, 12, 31), 6, [(180, TipoMovimiento.entrada, 6, "FAC-2009")]),
     # REA-010 Bromelina: stock_bajo (stock=2 < min=5)
     ("REA-010", "LREA010-01", date(2027, 12, 31), 2, [(180, TipoMovimiento.entrada, 2, "FAC-2010")]),
+    # -----------------------------------------------------------------------
+    # Segundos lotes: productos con varios lotes y estados combinados.
+    # Los vencimientos son relativos al día en que se cargan los datos.
+    # -----------------------------------------------------------------------
+    # INS-001: un lote disponible y otro por vencer, que debe usarse primero
+    (
+        "INS-001", "LINS001-02", _fecha_en(20), 15,
+        [(90, TipoMovimiento.entrada, 20, "FAC-1101"), (30, TipoMovimiento.uso, 5, None)],
+    ),
+    # INS-003: un lote disponible y otro vencido, con una parte ya dada de baja
+    (
+        "INS-003", "LINS003-02", _fecha_hace(5), 10,
+        [(150, TipoMovimiento.entrada, 14, "FAC-1103"), (2, TipoMovimiento.baja, 4, "vencido")],
+    ),
+    # INS-004: lote agotado (stock 0)
+    (
+        "INS-004", "LINS004-02", _fecha_en(100), 0,
+        [(150, TipoMovimiento.entrada, 20, "FAC-1104"), (45, TipoMovimiento.uso, 20, None)],
+    ),
+    # INS-005: stock bajo y por vencer a la vez
+    ("INS-005", "LINS005-02", _fecha_en(7), 4, [(60, TipoMovimiento.entrada, 4, "FAC-1105")]),
+    # INS-006: lote con una baja por daño
+    (
+        "INS-006", "LINS006-02", _fecha_en(200), 12,
+        [(75, TipoMovimiento.entrada, 15, "FAC-1106"), (20, TipoMovimiento.baja, 3, "danado")],
+    ),
+    # INS-008: entrada mal digitada (100) y corregida a 10 con un ajuste
+    (
+        "INS-008", "LINS008-02", _fecha_en(300), 10,
+        [
+            (15, TipoMovimiento.entrada, 100, "FAC-1108"),
+            (14, TipoMovimiento.ajuste, 10, "Se escribió un cero de más en la cantidad"),
+        ],
+    ),
+    # INS-011: agotado, sin stock en ningún lote
+    (
+        "INS-011", "LINS011-01", _fecha_en(150), 0,
+        [(120, TipoMovimiento.entrada, 12, "FAC-1111"), (10, TipoMovimiento.uso, 12, None)],
+    ),
+    # INS-012: producto desactivado, con historial
+    (
+        "INS-012", "LINS012-01", _fecha_en(90), 0,
+        [(170, TipoMovimiento.entrada, 8, "FAC-1112"), (100, TipoMovimiento.uso, 8, None)],
+    ),
+    # REA-001: un lote disponible y otro que vence mañana
+    (
+        "REA-001", "LREA001-02", _fecha_en(1), 4,
+        [(90, TipoMovimiento.entrada, 10, "FAC-2101"), (25, TipoMovimiento.uso, 6, None)],
+    ),
+    # REA-002: un lote disponible y otro vencido
+    ("REA-002", "LREA002-02", _fecha_hace(12), 3, [(140, TipoMovimiento.entrada, 3, "FAC-2102")]),
+    # REA-004: stock bajo y por vencer a la vez
+    ("REA-004", "LREA004-02", _fecha_en(25), 5, [(50, TipoMovimiento.entrada, 5, "FAC-2104")]),
+    # REA-005: entrada mal digitada y corregida con un ajuste
+    (
+        "REA-005", "LREA005-02", _fecha_en(240), 8,
+        [
+            (20, TipoMovimiento.entrada, 18, "FAC-2105"),
+            (19, TipoMovimiento.ajuste, 8, "La guía de despacho indica 8 kits, no 18"),
+        ],
+    ),
+    # REA-008: lote con una baja por daño
+    (
+        "REA-008", "LREA008-02", _fecha_en(180), 6,
+        [(70, TipoMovimiento.entrada, 8, "FAC-2108"), (12, TipoMovimiento.baja, 2, "danado")],
+    ),
+    # REA-011: agotado, sin stock en ningún lote
+    (
+        "REA-011", "LREA011-01", _fecha_en(120), 0,
+        [(110, TipoMovimiento.entrada, 6, "FAC-2111"), (8, TipoMovimiento.uso, 6, None)],
+    ),
+    # REA-012: producto desactivado, con historial
+    (
+        "REA-012", "LREA012-01", _fecha_en(60), 0,
+        [(160, TipoMovimiento.entrada, 3, "FAC-2112"), (95, TipoMovimiento.uso, 3, None)],
+    ),
 ]
 
 
@@ -295,9 +379,13 @@ def _seed_lotes_y_movimientos(
         usuario = tens if prod.tipo == TipoProducto.insumo else tm
 
         stock_acumulado = 0
+        anterior: Movimiento | None = None
         for dias_atras, tipo, cantidad, doc_motivo in movs:
             if tipo == TipoMovimiento.entrada:
                 variacion = cantidad
+            elif tipo == TipoMovimiento.ajuste:
+                signo = 1 if anterior.tipo == TipoMovimiento.entrada else -1
+                variacion = signo * (cantidad - anterior.cantidad)
             else:
                 variacion = -cantidad
             stock_acumulado += variacion
@@ -310,10 +398,19 @@ def _seed_lotes_y_movimientos(
                 usuario_id=usuario.id,
                 fecha_hora=_ahora() - timedelta(days=dias_atras),
                 documento_respaldo=doc_motivo if tipo == TipoMovimiento.entrada else None,
-                motivo=doc_motivo if tipo == TipoMovimiento.baja else None,
+                motivo=(
+                    doc_motivo
+                    if tipo in (TipoMovimiento.baja, TipoMovimiento.ajuste)
+                    else None
+                ),
+                movimiento_original_id=(
+                    anterior.id if tipo == TipoMovimiento.ajuste else None
+                ),
                 id_cliente=uuid.uuid4(),
             )
             db.add(m)
+            db.flush()  # un ajuste necesita el id del movimiento que corrige
+            anterior = m
 
         # Verificar invariante
         assert stock_acumulado == stock_final, (
@@ -325,18 +422,38 @@ def _seed_lotes_y_movimientos(
 
 
 # ---------------------------------------------------------------------------
+# Alertas
+# ---------------------------------------------------------------------------
+
+
+def _seed_alertas(db: Session) -> None:
+    """Deja las alertas al día, sin esperar la revisión diaria."""
+    plazo = db.query(Configuracion).filter(Configuracion.id == 1).one().plazo_aviso_dias
+    for producto in db.query(Producto).all():
+        _recalcular_para_producto(db, producto, plazo)
+    db.flush()
+    print("  Alertas actualizadas.")
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
+
+
+def cargar(db: Session) -> None:
+    """Carga todos los datos en la sesión recibida, sin confirmar la transacción."""
+    _seed_configuracion(db)
+    usuarios = _seed_usuarios(db)
+    productos = _seed_productos(db, usuarios)
+    _seed_lotes_y_movimientos(db, productos, usuarios)
+    _seed_alertas(db)
 
 
 def seed() -> None:
     print("Iniciando seed...")
     db = SessionLocal()
     try:
-        _seed_configuracion(db)
-        usuarios = _seed_usuarios(db)
-        productos = _seed_productos(db, usuarios)
-        _seed_lotes_y_movimientos(db, productos, usuarios)
+        cargar(db)
         db.commit()
         print("Seed completado correctamente.")
     except Exception:
