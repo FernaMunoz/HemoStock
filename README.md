@@ -8,7 +8,7 @@ Sistema web de inventario de insumos y reactivos para el Servicio de Medicina Tr
 
 ## Estado de los requisitos
 
-Última revisión: 02/01/2027, sobre la rama `frontend/pantalla-configuracion`. Los requisitos están definidos en el SRS (`docs/`).
+Última revisión: 02/01/2027, sobre la rama `frontend/pantalla-usuarios`. Los requisitos están definidos en el SRS (`docs/`).
 
 | Símbolo | Significado |
 |---|---|
@@ -16,7 +16,7 @@ Sistema web de inventario de insumos y reactivos para el Servicio de Medicina Tr
 | 🟡 | Cumplido en parte: se indica qué falta |
 | ⬜ | Sin comprobar |
 
-**Ningún requisito está completo todavía, porque falta la mayor parte del frontend.** Están listos el ingreso, el menú por rol, el registro de entradas y salidas, los ajustes, el inventario, las alertas, la trazabilidad, los reportes y la configuración de alertas. La columna «Backend» indica si la API cumple el requisito. RF-02, RF-03, RF-04, RF-06, RF-07, RF-08, RF-09, RF-10 y RF-12 usan la versión 1.1 de `docs/api.md`, que aún es una propuesta pendiente de aprobación.
+**Ningún requisito está completo todavía, porque falta la mayor parte del frontend.** Están listos el ingreso, el menú por rol, el registro de entradas y salidas, los ajustes, el inventario, las alertas, la trazabilidad, los reportes, la configuración de alertas y los usuarios. La columna «Backend» indica si la API cumple el requisito. RF-02, RF-03, RF-04, RF-06, RF-07, RF-08, RF-09, RF-10 y RF-12 usan la versión 1.1 de `docs/api.md`, que aún es una propuesta pendiente de aprobación.
 
 ### Requisitos funcionales
 
@@ -30,7 +30,7 @@ Todos se comprobaron con pruebas automáticas (pytest) contra PostgreSQL 16. Los
 | RF-04 | Autenticar funcionarios | ✅ | ✅ | `test_auth.py`, `test_sesiones_reales.py`: contraseña, tarjeta simulada, bloqueo tras 5 intentos, expiración a los 15 minutos y consultas automáticas que no renuevan la sesión. Frontend: `ingreso.test.tsx`, y a mano en Edge contra la API real | — |
 | RF-05 | Restringir funciones según el rol | ✅ | 🟡 | Pruebas de rechazo por rol y por tipo de producto en cada módulo; `test_sesiones_reales.py` comprueba que los rechazos queden registrados. Frontend: `ingreso.test.tsx` revisa el menú y las direcciones de otro rol; faltan las pantallas | — |
 | RF-06 | Registrar y editar productos | ✅ | 🟡 | `test_productos.py`, `test_correcciones.py`, `test_contrato_1_1.py`: crear, editar, desactivar, reactivar y código duplicado. Frontend: `entrada.test.tsx`, registro de un producto nuevo; falta editar y desactivar | — |
-| RF-07 | Gestionar cuentas de usuario | ✅ | ⬜ | `test_usuarios.py`, `test_correcciones.py`: crear, editar, desactivar, duplicados y única jefatura | — |
+| RF-07 | Gestionar cuentas de usuario | ✅ | ✅ | `test_usuarios.py`, `test_correcciones.py`: crear, editar, desactivar, duplicados y única jefatura. Frontend: `usuarios.test.tsx`, y en Edge contra la API real | — |
 | RF-08 | Consultar el inventario | ✅ | ✅ | `test_inventario.py`, `test_contrato_1_1.py`: búsqueda por nombre, código y lote, filtro por vencimiento, todos los estados y orden. Frontend: `inventario.test.tsx`, y en Edge contra la API real con un lector simulado | — |
 | RF-09 | Consultar el historial | ✅ | ✅ | `test_historial.py`, `test_contrato_1_1.py`: filtros, código de lote, período, orden y stock después de cada movimiento. Frontend: `trazabilidad.test.tsx`, y en Edge contra la API real | — |
 | RF-10 | Generar reportes | ✅ | ✅ | `test_reportes.py`, `test_correcciones.py`: cálculo del consumo, PDF, Excel y filtros del encabezado. Frontend: `reportes.test.tsx`, y en Edge contra la API real, comparando el consumo con la base de datos y el Excel con la pantalla | — |
@@ -80,7 +80,7 @@ La interfaz usa los colores del logo: azul `#04386d` en el menú y en los botone
 
 ### Repetir las pruebas
 
-Última ejecución: **282 pruebas del backend y 157 del frontend aprobadas, 0 fallidas** (02/01/2027, Python 3.13, Node 22, Windows 11).
+Última ejecución: **282 pruebas del backend y 178 del frontend aprobadas, 0 fallidas** (02/01/2027, Python 3.13, Node 22, Windows 11).
 
 ```bash
 docker compose up -d db

@@ -14,6 +14,7 @@ import { Inicio } from "./pantallas/Inicio";
 import { Reportes } from "./pantallas/Reportes";
 import { Salida } from "./pantallas/Salida";
 import { Trazabilidad } from "./pantallas/Trazabilidad";
+import { Usuarios } from "./pantallas/Usuarios";
 import { useSesion } from "./sesion/Sesion";
 
 // Las pantallas se agregan aquí a medida que se construyen
@@ -27,6 +28,7 @@ const PANTALLAS: Record<string, JSX.Element> = {
   "/trazabilidad": <Trazabilidad />,
   "/reportes": <Reportes />,
   "/configuracion": <Configuracion />,
+  "/usuarios": <Usuarios />,
 };
 
 export function App() {

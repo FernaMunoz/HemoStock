@@ -106,18 +106,42 @@ interface PropsSeleccion {
   etiqueta: string;
   valor: string;
   alCambiar: (valor: string) => void;
+  required?: boolean;
+  error?: string;
   children: ReactNode;
 }
 
-/** Lista desplegable con etiqueta, para los filtros. */
-export function Seleccion({ etiqueta, valor, alCambiar, children }: PropsSeleccion) {
+/** Lista desplegable con etiqueta, para filtros y formularios. */
+export function Seleccion({
+  etiqueta,
+  valor,
+  alCambiar,
+  required,
+  error,
+  children,
+}: PropsSeleccion) {
   const id = useId();
   return (
     <div className="campo">
-      <label htmlFor={id}>{etiqueta}</label>
-      <select id={id} value={valor} onChange={(e) => alCambiar(e.target.value)}>
+      <label htmlFor={id}>
+        {etiqueta}
+        {required && <span aria-hidden> *</span>}
+      </label>
+      <select
+        id={id}
+        value={valor}
+        aria-required={required}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(e) => alCambiar(e.target.value)}
+      >
         {children}
       </select>
+      {error && (
+        <p className="campo-error" id={`${id}-error`}>
+          {error}
+        </p>
+      )}
     </div>
   );
 }

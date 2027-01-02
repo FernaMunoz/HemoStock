@@ -12,6 +12,8 @@ interface ContextoSesion {
   conectado: boolean;
   ingresar: (credenciales: Credenciales) => Promise<void>;
   salir: () => Promise<void>;
+  /** Vuelve a pedir los datos, si el usuario cambió su propia cuenta. */
+  actualizar: () => Promise<void>;
 }
 
 const Contexto = createContext<ContextoSesion | null>(null);
@@ -67,6 +69,9 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const ingresar = async (credenciales: Credenciales) =>
     cambiar(await api.post<DatosSesion>("/auth/login", credenciales));
 
+  // Si falla, conserva los datos actuales; una sesión terminada la informa `alTerminarSesion`
+  const actualizar = () => api.get<DatosSesion>("/auth/me").then(cambiar, () => {});
+
   const salir = async () => {
     try {
       await api.post("/auth/logout");
@@ -78,7 +83,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   };
 
   return (
-    <Contexto.Provider value={{ sesion, aviso, conectado, ingresar, salir }}>
+    <Contexto.Provider value={{ sesion, aviso, conectado, ingresar, salir, actualizar }}>
       {children}
     </Contexto.Provider>
   );
