@@ -89,6 +89,8 @@ La interfaz usa los colores del logo: azul `#04386d` en el menú y en los botone
 Se necesitan Docker, Python 3.11 o superior y Node 22.
 
 ```bash
+git fetch
+git switch frontend/final
 docker compose up -d                 # base de datos y respaldo automático
 cd backend
 pip install -r requirements.txt
@@ -106,7 +108,31 @@ npm install
 npm run dev                          # http://localhost:5173
 ```
 
-Usuarios de prueba: `tens1`, `tm1` y `jefatura1`, con la contraseña `hemostock123`.
+Usuarios de prueba, todos con la contraseña `hemostock123`:
+
+| Usuario | Rol | Tarjeta simulada |
+|---|---|---|
+| `tens1` | TENS (insumos) | `TARJ-0002` |
+| `tm1` | Tecnólogo médico (reactivos) | `TARJ-0003` |
+| `jefatura1` | Jefatura | `TARJ-0001` |
+
+El lector se simula escribiendo el código y presionando Enter. Qué probar:
+
+| N.º | Usuario | Qué hacer | Resultado esperado |
+|---|---|---|---|
+| 1 | `tens1` | Ingresar con una contraseña incorrecta y luego con la correcta | Avisa el error; después entra |
+| 2 | `tens1` | Registrar entrada de `INS-001`, con un lote nuevo y vencimiento futuro | Muestra el resumen y guarda la entrada |
+| 3 | `tens1` | Registrar entrada de `REA-003` | La rechaza: es un reactivo |
+| 4 | `tens1` | Registrar salida de `INS-001` | Sugiere el lote que vence primero y descuenta el stock |
+| 5 | `tens1` | En Registrar salida, abrir «Corregir movimientos» y corregir la salida anterior | Crea un ajuste y corrige el stock |
+| 6 | `tens1` | En Inventario, abrir un producto y editar su nombre | La lista muestra el nombre nuevo |
+| 7 | `tens1` | Desactivar un producto con stock | No lo permite |
+| 8 | `tens1` | En Alertas, marcar una como revisada | Queda revisada y sigue activa |
+| 9 | `tm1` | Registrar salida de `REA-003` | La permite: es un reactivo |
+| 10 | `jefatura1` | En Trazabilidad, buscar los movimientos anteriores | Aparecen con su funcionario, fecha y hora |
+| 11 | `jefatura1` | Generar un reporte del mes y descargarlo en PDF y en Excel | Muestra el consumo y descarga ambos archivos |
+| 12 | `jefatura1` | En Configuración, cambiar el plazo de aviso | Las alertas se actualizan |
+| 13 | `jefatura1` | En Usuarios, crear uno, ingresar con él y luego desactivarlo | Entra, y después de desactivarlo ya no puede |
 
 ### Respaldos
 
