@@ -10,6 +10,7 @@ import { Mensaje } from "../componentes/Mensaje";
 import { AbrirFila, Encabezado, Paginas, Seleccion, type Columna } from "../componentes/Tabla";
 import { mostrarFecha, mostrarPlazo, NOMBRE_TIPO } from "../formato";
 import { useSesion } from "../sesion/Sesion";
+import type { Criterio } from "./Trazabilidad";
 
 const COLUMNAS: Columna[] = [
   { clave: "tipo", nombre: "Alerta" },
@@ -25,6 +26,12 @@ const CIERRE: Columna = { clave: "cerradaEn", nombre: "Cierre" };
 const TIPO_PRODUCTO: Columna = { clave: "tipoProducto", nombre: "Tipo" };
 
 const cuando = (fecha: string) => formatearFechaHora(new Date(fecha));
+
+/** Historial que abre la alerta: el del lote o, si es de stock bajo, el del producto. */
+const criterioDe = ({ producto, lote }: Alerta): Criterio =>
+  lote
+    ? { parametro: "lote", valor: String(lote.id), nombre: `${producto.nombre}, lote ${lote.codigoLote}` }
+    : { parametro: "producto", valor: String(producto.id), nombre: producto.nombre };
 
 /** RF-03: alertas activas del rol e historial de las cerradas. */
 export function Alertas() {
@@ -278,6 +285,15 @@ export function Alertas() {
                                 }
                               >
                                 Dar de baja el lote
+                              </button>
+                            )}
+                            {esJefatura && (
+                              <button
+                                type="button"
+                                className="boton boton-principal"
+                                onClick={() => navegar("/trazabilidad", { state: { criterio: criterioDe(a) } })}
+                              >
+                                Ver trazabilidad
                               </button>
                             )}
                           </td>

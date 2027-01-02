@@ -89,3 +89,29 @@ export interface Lista<T> {
   pagina: number;
   porPagina: number;
 }
+
+export type TipoMovimiento = "entrada" | "uso" | "baja" | "ajuste";
+
+export interface Movimiento {
+  id: number;
+  tipo: TipoMovimiento;
+  producto: { id: number; nombre: string; tipo: TipoProducto };
+  lote: { id: number; codigoLote: string; fechaVencimiento: string };
+  /** En un ajuste, es la cantidad corregida. */
+  cantidad: number;
+  variacionStock: number;
+  /** Stock del lote después de este movimiento. */
+  stockLote: number;
+  usuario: { id: number; nombreCompleto: string };
+  fechaHora: string;
+  documentoRespaldo: string | null;
+  motivo: string | null;
+  comentario: string | null;
+  movimientoOriginalId: number | null;
+  ajusteId: number | null;
+}
+
+export interface UsuarioRegistrado extends Usuario {
+  tieneTarjeta: boolean;
+  activo: boolean;
+}

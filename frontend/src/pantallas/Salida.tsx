@@ -10,7 +10,7 @@ import { Dialogo } from "../componentes/Dialogo";
 import { Estado } from "../componentes/Estado";
 import type { ContextoMarco } from "../componentes/Marco";
 import { Mensaje } from "../componentes/Mensaje";
-import { mostrarCantidad, mostrarFecha, mostrarPlazo, NOMBRE_TIPO } from "../formato";
+import { mostrarCantidad, mostrarFecha, mostrarPlazo, NOMBRE_MOTIVO, NOMBRE_TIPO } from "../formato";
 import { TIPO_DEL_ROL } from "../menu";
 import {
   mensajeAlGuardar,
@@ -24,7 +24,6 @@ import { useSesion } from "../sesion/Sesion";
 import { PAUSA_MAXIMA_MS, useLectura } from "../sesion/useLectura";
 
 type TipoSalida = "uso" | "baja";
-const MOTIVOS = { vencido: "Vencido", danado: "Dañado", otro: "Otro" };
 
 const VACIO = { loteId: null as number | null, cantidad: "1", motivoBaja: "", comentario: "" };
 type Datos = typeof VACIO;
@@ -276,7 +275,7 @@ export function Salida() {
       {tipo === "baja" && (
         <>
           <dt>Motivo</dt>
-          <dd>{MOTIVOS[datos.motivoBaja as keyof typeof MOTIVOS] ?? "—"}</dd>
+          <dd>{NOMBRE_MOTIVO[datos.motivoBaja] ?? "—"}</dd>
           {datos.comentario.trim() && (
             <>
               <dt>Comentario</dt>
@@ -415,7 +414,7 @@ export function Salida() {
                       onChange={(e) => cambiar({ motivoBaja: e.target.value })}
                     >
                       <option value="">Seleccione…</option>
-                      {Object.entries(MOTIVOS).map(([valor, nombre]) => (
+                      {Object.entries(NOMBRE_MOTIVO).map(([valor, nombre]) => (
                         <option key={valor} value={valor}>
                           {nombre}
                         </option>

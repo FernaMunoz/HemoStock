@@ -43,3 +43,10 @@ export function mostrarPlazo(dias: number) {
   const cuantos = `${Math.abs(dias)} ${Math.abs(dias) === 1 ? "día" : "días"}`;
   return dias < 0 ? `venció hace ${cuantos}` : `vence en ${cuantos}`;
 }
+
+/** Motivos de una baja (RF-02). */
+export const NOMBRE_MOTIVO: Record<string, string> = {
+  vencido: "Vencido",
+  danado: "Dañado",
+  otro: "Otro",
+};

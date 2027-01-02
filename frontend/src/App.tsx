@@ -10,6 +10,7 @@ import { Inventario } from "./pantallas/Inventario";
 import { Ingreso } from "./pantallas/Ingreso";
 import { Inicio } from "./pantallas/Inicio";
 import { Salida } from "./pantallas/Salida";
+import { Trazabilidad } from "./pantallas/Trazabilidad";
 import { useSesion } from "./sesion/Sesion";
 
 // Las pantallas se agregan aquí a medida que se construyen
@@ -19,6 +20,7 @@ const PANTALLAS: Record<string, JSX.Element> = {
   "/salida": <Salida />,
   "/inventario": <Inventario />,
   "/alertas": <Alertas />,
+  "/trazabilidad": <Trazabilidad />,
 };
 
 export function App() {

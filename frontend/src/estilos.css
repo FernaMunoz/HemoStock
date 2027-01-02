@@ -320,6 +320,25 @@ button {
   opacity: 0.6;
 }
 
+form.busqueda {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+}
+
+.criterios {
+  display: grid;
+  gap: 16px;
+}
+
+.filtros-iguales {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
 .registro-formulario .busqueda {
   grid-template-columns: 1fr auto;
   align-items: start;
@@ -328,6 +347,11 @@ button {
 /* Alinea el botón con el campo, que lleva la etiqueta encima */
 .busqueda .boton {
   margin-top: 28px;
+}
+
+/* Sin el ícono de ayuda, la etiqueta es más baja */
+.criterios .busqueda .boton {
+  margin-top: 25px;
 }
 
 .registro .opciones {

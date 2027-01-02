@@ -6,8 +6,9 @@ import type { EstadoProducto, Lista, Lote, ProductoInventario, TipoProducto } fr
 import { Campo } from "../componentes/Campo";
 import { Estado, ESTADOS } from "../componentes/Estado";
 import { Mensaje } from "../componentes/Mensaje";
+import { Periodo } from "../componentes/Periodo";
 import { AbrirFila, Encabezado, Paginas, Seleccion, type Columna } from "../componentes/Tabla";
-import { leerFecha, mostrarCantidad, mostrarFecha, mostrarPlazo, NOMBRE_TIPO } from "../formato";
+import { mostrarCantidad, mostrarFecha, mostrarPlazo, NOMBRE_TIPO } from "../formato";
 import { TIPO_DEL_ROL } from "../menu";
 import { seleccionar } from "../registro";
 import { useSesion } from "../sesion/Sesion";
@@ -36,7 +37,6 @@ interface Filtros {
   pagina: number;
 }
 const SIN_FILTROS = { tipo: "", estado: "", venceDesde: "", venceHasta: "" } as const;
-const SIN_FECHAS = { venceDesde: "", venceHasta: "" };
 
 function rutaDe(filtros: Filtros) {
   const parametros = new URLSearchParams();
@@ -57,8 +57,7 @@ export function Inventario() {
   });
   const [texto, setTexto] = useState("");
   const [errorTexto, setErrorTexto] = useState<string>();
-  const [fechas, setFechas] = useState(SIN_FECHAS);
-  const [erroresFecha, setErroresFecha] = useState<Partial<typeof SIN_FECHAS>>({});
+  const [vecesLimpio, setVecesLimpio] = useState(0);
   const [lista, setLista] = useState<Lista<ProductoInventario> | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(false);
@@ -140,47 +139,12 @@ export function Inventario() {
   }
 
   function quitarFiltros(cambios: Partial<Filtros> = {}) {
-    setFechas(SIN_FECHAS);
-    setErroresFecha({});
+    setVecesLimpio((n) => n + 1);
     filtrar({ ...SIN_FILTROS, ...cambios });
-  }
-
-  function aplicarFechas() {
-    const errores: typeof erroresFecha = {};
-    const leidas = { ...SIN_FECHAS };
-    const escritas = { ...fechas };
-    for (const campo of ["venceDesde", "venceHasta"] as const) {
-      if (!fechas[campo].trim()) continue;
-      const iso = leerFecha(fechas[campo]);
-      if (iso) {
-        leidas[campo] = iso;
-        escritas[campo] = mostrarFecha(iso);
-      } else errores[campo] = "La fecha no es válida. Use el formato dd/mm/aaaa.";
-    }
-    if (leidas.venceDesde && leidas.venceHasta && leidas.venceDesde > leidas.venceHasta)
-      errores.venceHasta = "Debe ser igual o posterior a la fecha «desde».";
-    setFechas(escritas);
-    setErroresFecha(errores);
-    if (Object.keys(errores).length > 0) return;
-    if (leidas.venceDesde !== filtros.venceDesde || leidas.venceHasta !== filtros.venceHasta)
-      filtrar(leidas);
   }
 
   const conFiltros = Boolean(
     filtros.tipo || filtros.estado || filtros.venceDesde || filtros.venceHasta,
-  );
-
-  const campoFecha = (campo: keyof typeof SIN_FECHAS, etiqueta: string) => (
-    <Campo
-      etiqueta={etiqueta}
-      placeholder="dd/mm/aaaa"
-      autoComplete="off"
-      value={fechas[campo]}
-      error={erroresFecha[campo]}
-      onChange={(e) => setFechas({ ...fechas, [campo]: e.target.value })}
-      onBlur={aplicarFechas}
-      onKeyDown={(e) => e.key === "Enter" && aplicarFechas()}
-    />
   );
 
   return (
@@ -217,8 +181,11 @@ export function Inventario() {
             </option>
           ))}
         </Seleccion>
-        {campoFecha("venceDesde", "Vence desde")}
-        {campoFecha("venceHasta", "Vence hasta")}
+        <Periodo
+          key={vecesLimpio}
+          etiquetas={{ desde: "Vence desde", hasta: "Vence hasta" }}
+          alAplicar={({ desde, hasta }) => filtrar({ venceDesde: desde, venceHasta: hasta })}
+        />
       </section>
 
       {error ? (
