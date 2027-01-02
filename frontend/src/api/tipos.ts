@@ -22,3 +22,37 @@ export interface ListaAlertas {
   total: number;
   resumen: Record<TipoAlerta, number>;
 }
+
+export type TipoProducto = "insumo" | "reactivo";
+
+export const UNIDADES = ["unidad", "caja", "frasco", "kit", "bolsa", "par", "rollo"] as const;
+export type UnidadMedida = (typeof UNIDADES)[number];
+
+export interface Producto {
+  id: number;
+  codigoBarras: string;
+  nombre: string;
+  tipo: TipoProducto;
+  unidadMedida: UnidadMedida;
+  stockMinimo: number | null;
+  stockDisponible: number;
+  activo: boolean;
+}
+
+export interface Lote {
+  id: number;
+  codigoLote: string;
+  fechaVencimiento: string;
+  stock: number;
+  diasRestantes: number;
+  sugerido: boolean;
+}
+
+export interface MovimientoGuardado {
+  idMovimiento: number;
+  producto: string;
+  lote: string;
+  stockLote: number;
+  stockDisponible: number;
+  advertencias: { codigo: string; mensaje: string }[];
+}

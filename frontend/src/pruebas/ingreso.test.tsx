@@ -1,61 +1,10 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
 import { expect, test, vi } from "vitest";
 
 import type { Rol } from "../api/tipos";
-import { App } from "../App";
 import { formatearFechaHora } from "../componentes/Marco";
-import { ProveedorSesion } from "../sesion/Sesion";
-
-type Respuesta = [estado: number, cuerpo?: unknown] | "sin conexión";
-
-const sesionDe = (rol: Rol) => ({
-  usuario: { id: 1, nombreCompleto: `Usuario ${rol} de prueba`, nombreUsuario: `${rol}1`, rol },
-  configuracion: { plazoAvisoDias: 30 },
-});
-const ALERTAS = {
-  items: [],
-  total: 4,
-  resumen: { stock_bajo: 1, proximo_vencimiento: 2, vencido: 1 },
-};
-const error = (estado: number, codigo: string, mensaje: string): Respuesta => [
-  estado,
-  { error: codigo, mensaje },
-];
-const SIN_SESION = error(401, "NO_AUTENTICADO", "No hay sesión activa.");
-
-/** Abre la aplicación con una API simulada. Las respuestas se pueden cambiar en la prueba. */
-function abrir(cambios: Record<string, Respuesta> = {}, ruta = "/") {
-  const respuestas: Record<string, Respuesta> = {
-    "GET /api/auth/me": SIN_SESION,
-    "POST /api/auth/login": [200, sesionDe("tens")],
-    "POST /api/auth/logout": [204],
-    "GET /api/alertas": [200, ALERTAS],
-    ...cambios,
-  };
-  const fetchSimulado = vi.fn(async (url: string, opciones: RequestInit) => {
-    const respuesta = respuestas[`${opciones.method} ${url}`];
-    if (respuesta === "sin conexión") throw new TypeError("Failed to fetch");
-    const [estado, cuerpo] = respuesta;
-    return new Response(cuerpo === undefined ? null : JSON.stringify(cuerpo), { status: estado });
-  });
-  vi.stubGlobal("fetch", fetchSimulado);
-  render(
-    <MemoryRouter initialEntries={[ruta]}>
-      <ProveedorSesion>
-        <App />
-      </ProveedorSesion>
-    </MemoryRouter>,
-  );
-  const llamadas = (clave: string) =>
-    fetchSimulado.mock.calls.filter(([url, o]) => `${o.method} ${url}` === clave);
-  const enviado = () => {
-    const todas = llamadas("POST /api/auth/login");
-    return todas.length ? JSON.parse(todas[todas.length - 1][1].body as string) : null;
-  };
-  return { respuestas, llamadas, enviado };
-}
+import { abrir, error, sesionDe } from "./abrir";
 
 const opciones = () =>
   within(screen.getByRole("navigation"))
@@ -157,6 +106,16 @@ test.each<[Rol, string[]]>([
 test("una dirección de otro rol muestra que no tiene permiso", async () => {
   abrir({ "GET /api/auth/me": [200, sesionDe("tens")] }, "/usuarios");
   expect(await screen.findByText("No tiene permiso para realizar esta acción.")).toBeVisible();
+});
+
+test.each<[Rol, string, string]>([
+  ["tens", "Registrar entrada de insumos", "Alertas activas de insumos"],
+  ["tm", "Registrar entrada de reactivos", "Alertas activas de reactivos"],
+])("las pantallas de %s dicen qué tipo de producto gestiona", async (rol, entrada, alertas) => {
+  abrir({ "GET /api/auth/me": [200, sesionDe(rol)] });
+  expect(await screen.findByRole("heading", { name: alertas })).toBeVisible();
+  await userEvent.click(screen.getByRole("link", { name: "Registrar entrada" }));
+  expect(screen.getByRole("heading", { name: entrada })).toBeVisible();
 });
 
 test("cerrar sesión vuelve al ingreso, sin avisos", async () => {

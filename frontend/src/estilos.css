@@ -51,6 +51,7 @@ h2 {
 }
 
 input,
+select,
 button {
   font: inherit;
   color: inherit;
@@ -124,7 +125,8 @@ button {
   font-weight: 600;
 }
 
-.campo input {
+.campo input,
+.campo select {
   width: 100%;
   padding: 8px 12px;
   border: 1px solid var(--borde);
@@ -137,8 +139,53 @@ button {
   opacity: 1;
 }
 
-.campo input[aria-invalid="true"] {
+.campo [aria-invalid="true"] {
   border: 2px solid var(--error);
+}
+
+.campo-titulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ayuda {
+  position: relative;
+  display: inline-flex;
+}
+
+.ayuda button {
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--azul);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--azul);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: help;
+}
+
+.ayuda [role="tooltip"] {
+  visibility: hidden;
+  position: absolute;
+  z-index: 5;
+  bottom: 100%;
+  left: 0;
+  width: max-content;
+  max-width: 260px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--azul-oscuro);
+  color: #fff;
+  font-size: 12px;
+}
+
+.ayuda:hover [role="tooltip"],
+.ayuda:focus-within [role="tooltip"] {
+  visibility: visible;
 }
 
 .campo-error {
@@ -193,6 +240,94 @@ button {
 
 .cargando {
   margin: auto;
+}
+
+.solo-lectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.detalle {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.detalle dt {
+  color: var(--texto-suave);
+}
+
+.detalle dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dialogo {
+  width: min(480px, calc(100vw - 32px));
+  padding: 24px;
+  border: 0;
+  border-top: 6px solid var(--azul);
+  border-radius: 12px;
+  color: var(--texto);
+}
+
+.dialogo::backdrop {
+  background: rgb(3 42 82 / 60%);
+}
+
+.dialogo form {
+  display: grid;
+  gap: 16px;
+}
+
+/* --- Registro de movimientos: formulario a la izquierda y resumen a la derecha --- */
+
+.registro {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: 24px;
+}
+
+.registro .tarjeta,
+.registro-formulario form,
+.registro fieldset {
+  display: grid;
+  gap: 16px;
+}
+
+.registro fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.registro fieldset:disabled {
+  opacity: 0.6;
+}
+
+.registro-formulario .busqueda {
+  grid-template-columns: 1fr auto;
+  align-items: start;
+}
+
+/* Alinea el botón con el campo, que lleva la etiqueta encima */
+.busqueda .boton {
+  margin-top: 28px;
 }
 
 /* --- Ingreso --- */

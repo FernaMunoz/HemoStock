@@ -4,6 +4,7 @@ import { Route, Routes } from "react-router";
 import { Marco } from "./componentes/Marco";
 import { Mensaje } from "./componentes/Mensaje";
 import { MENU } from "./menu";
+import { Entrada } from "./pantallas/Entrada";
 import { Ingreso } from "./pantallas/Ingreso";
 import { Inicio } from "./pantallas/Inicio";
 import { useSesion } from "./sesion/Sesion";
@@ -11,6 +12,7 @@ import { useSesion } from "./sesion/Sesion";
 // Las pantallas se agregan aquí a medida que se construyen
 const PANTALLAS: Record<string, JSX.Element> = {
   "/": <Inicio />,
+  "/entrada": <Entrada />,
 };
 
 export function App() {

@@ -1,7 +1,9 @@
 import { CalendarClock, CircleX, PackageMinus } from "lucide-react";
 import { useOutletContext } from "react-router";
 
-import type { ListaAlertas } from "../api/tipos";
+import type { ContextoMarco } from "../componentes/Marco";
+import { deSuTipo } from "../menu";
+import { useSesion } from "../sesion/Sesion";
 
 const TARJETAS = [
   { tipo: "vencido", texto: "Lotes vencidos", icono: CircleX },
@@ -11,10 +13,11 @@ const TARJETAS = [
 
 /** Resumen de las alertas del rol. El detalle irá en la pantalla Alertas (RF-03). */
 export function Inicio() {
-  const alertas = useOutletContext<ListaAlertas | null>();
+  const { sesion } = useSesion();
+  const { alertas } = useOutletContext<ContextoMarco>();
   return (
     <section aria-labelledby="titulo-resumen">
-      <h2 id="titulo-resumen">Alertas activas</h2>
+      <h2 id="titulo-resumen">Alertas activas{deSuTipo(sesion!.usuario.rol)}</h2>
       {alertas === null ? (
         <p role="status">Cargando alertas…</p>
       ) : (

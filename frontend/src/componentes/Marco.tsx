@@ -1,18 +1,25 @@
 import { Power } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 
 import { api, mensajeDe } from "../api/cliente";
 import type { DatosSesion, ListaAlertas } from "../api/tipos";
-import { MENU, NOMBRE_ROL } from "../menu";
+import { deSuTipo, MENU, NOMBRE_ROL } from "../menu";
 import { useSesion } from "../sesion/Sesion";
 import { Mensaje } from "./Mensaje";
 
 const CADA_60_SEGUNDOS = 60_000;
 
+export interface ContextoMarco {
+  alertas: ListaAlertas | null;
+  /** Actualiza el contador después de registrar un movimiento. */
+  recargarAlertas: () => void;
+}
+
 /** Alertas activas del rol: al cargar cada pantalla y cada 60 segundos. */
-function useAlertas(ruta: string) {
+function useAlertas(ruta: string): ContextoMarco {
   const [alertas, setAlertas] = useState<ListaAlertas | null>(null);
+  const [vez, setVez] = useState(0);
   useEffect(() => {
     let vigente = true;
     const consultar = (automatica: boolean) =>
@@ -26,8 +33,9 @@ function useAlertas(ruta: string) {
       vigente = false;
       clearInterval(reloj);
     };
-  }, [ruta]);
-  return alertas;
+  }, [ruta, vez]);
+  const recargarAlertas = useCallback(() => setVez((n) => n + 1), []);
+  return { alertas, recargarAlertas };
 }
 
 const FORMATO_HORA = new Intl.DateTimeFormat("es-CL", {
@@ -58,12 +66,16 @@ function Reloj() {
 export function Marco({ sesion }: { sesion: DatosSesion }) {
   const { salir } = useSesion();
   const { pathname } = useLocation();
-  const alertas = useAlertas(pathname);
+  const contexto = useAlertas(pathname);
+  const { alertas } = contexto;
   const [errorSalir, setErrorSalir] = useState<string | null>(null);
   const { usuario } = sesion;
   const conContador = (ruta: string, opcion: string) =>
     ruta === "/alertas" && alertas !== null ? `${opcion}, ${alertas.total} activas` : opcion;
-  const titulo = MENU.find((o) => o.ruta === pathname)?.titulo ?? "HemoStock";
+  const opcion = MENU.find((o) => o.ruta === pathname);
+  const titulo = opcion
+    ? opcion.titulo + (opcion.porTipo ? deSuTipo(usuario.rol) : "")
+    : "HemoStock";
 
   useEffect(() => {
     document.title = titulo === "HemoStock" ? titulo : `${titulo} · HemoStock`;
@@ -110,7 +122,7 @@ export function Marco({ sesion }: { sesion: DatosSesion }) {
         </header>
         <main>
           {errorSalir && <Mensaje tipo="error">{errorSalir}</Mensaje>}
-          <Outlet context={alertas} />
+          <Outlet context={contexto} />
         </main>
       </div>
     </div>

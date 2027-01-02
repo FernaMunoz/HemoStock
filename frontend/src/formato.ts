@@ -1,0 +1,38 @@
+import type { TipoProducto, UnidadMedida } from "./api/tipos";
+
+const FECHA_CHILE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" });
+
+/** Fecha de hoy en Chile, como `aaaa-mm-dd`. */
+export const hoy = () => FECHA_CHILE.format(new Date());
+
+/** `2027-06-30` → `30/06/2027` */
+export const mostrarFecha = (iso: string) => iso.split("-").reverse().join("/");
+
+/** Acepta `30/06/2027`, `30-6-2027` y `30062027`. Devuelve `aaaa-mm-dd`, o `null` si no existe. */
+export function leerFecha(texto: string): string | null {
+  const partes =
+    /^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$/.exec(texto.trim()) ??
+    /^(\d{2})(\d{2})(\d{4})$/.exec(texto.trim());
+  if (!partes) return null;
+  const iso = `${partes[3]}-${partes[2].padStart(2, "0")}-${partes[1].padStart(2, "0")}`;
+  const fecha = new Date(`${iso}T00:00:00Z`);
+  // JavaScript convierte el 31/02 en marzo: se compara para rechazarlo
+  return !Number.isNaN(fecha.getTime()) && fecha.toISOString().startsWith(iso) ? iso : null;
+}
+
+export const diasHasta = (iso: string) => (Date.parse(iso) - Date.parse(hoy())) / 86_400_000;
+
+const PLURAL: Record<UnidadMedida, string> = {
+  unidad: "unidades",
+  caja: "cajas",
+  frasco: "frascos",
+  kit: "kits",
+  bolsa: "bolsas",
+  par: "pares",
+  rollo: "rollos",
+};
+
+export const mostrarCantidad = (cantidad: number, unidad: UnidadMedida) =>
+  `${cantidad.toLocaleString("es-CL")} ${cantidad === 1 ? unidad : PLURAL[unidad]}`;
+
+export const NOMBRE_TIPO: Record<TipoProducto, string> = { insumo: "Insumo", reactivo: "Reactivo" };
