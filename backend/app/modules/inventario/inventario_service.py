@@ -1,4 +1,6 @@
+from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 from sqlalchemy import ColumnElement, exists, or_
 from sqlalchemy.orm import Session
@@ -16,6 +18,21 @@ from app.modules.producto.producto_service import calcular_estados
 from app.reloj import fecha_hoy
 
 _POR_PAGINA = 20
+
+# Producto, stock disponible, próximo vencimiento y estados
+_Fila = tuple[Producto, int, date | None, list[EstadoProducto]]
+
+_URGENCIA = ["vencido", "por_vencer", "stock_bajo", "disponible"]
+
+_ORDEN: dict[str, Callable[[_Fila], Any]] = {
+    "nombre": lambda f: f[0].nombre.lower(),
+    "tipo": lambda f: f[0].tipo.value,
+    "stockDisponible": lambda f: f[1],
+    "stockMinimo": lambda f: f[0].stock_minimo,
+    "proximoVencimiento": lambda f: f[2],
+    "estado": lambda f: _URGENCIA.index(f[3][0]),
+}
+ORDEN_VALIDO = f"^-?({'|'.join(_ORDEN)})$"
 
 
 def _tiene_lote(*condiciones: ColumnElement[bool]) -> ColumnElement[bool]:
@@ -77,7 +94,7 @@ def get_inventario(
 
     productos = query.all()
 
-    items_raw: list[tuple[Producto, int, date | None, list[EstadoProducto]]] = []
+    items_raw: list[_Fila] = []
     for producto in productos:
         lotes = (
             db.query(Lote)
@@ -95,17 +112,13 @@ def get_inventario(
     if estado is not None:
         items_raw = [item for item in items_raw if estado in item[3]]
 
-    desc = orden.startswith("-")
-    orden_campo = orden.lstrip("-")
-
-    if orden_campo == "stockDisponible":
-        items_raw.sort(key=lambda x: x[1], reverse=desc)
-    elif orden_campo == "proximoVencimiento":
-        items_raw.sort(
-            key=lambda x: (x[2] is None, x[2] or date.max), reverse=desc
-        )
-    else:
-        items_raw.sort(key=lambda x: x[0].nombre.lower(), reverse=desc)
+    # Empates por nombre; los productos sin el dato van siempre al final
+    clave = _ORDEN[orden.removeprefix("-")]
+    items_raw.sort(key=lambda item: item[0].nombre.lower())
+    con_dato = [item for item in items_raw if clave(item) is not None]
+    sin_dato = [item for item in items_raw if clave(item) is None]
+    con_dato.sort(key=clave, reverse=orden.startswith("-"))
+    items_raw = con_dato + sin_dato
 
     total = len(items_raw)
     offset = (pagina - 1) * _POR_PAGINA

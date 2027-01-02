@@ -56,6 +56,13 @@ def _recalcular_para_producto(
     db: Session, producto: Producto, plazo_aviso_dias: int
 ) -> None:
     """Calcula y actualiza alertas para un producto. La sesión no se comitea aquí."""
+    if not producto.activo:
+        # Un producto desactivado no genera alertas: se cierran las que tenga
+        db.query(Alerta).filter(
+            Alerta.producto_id == producto.id, Alerta.activa.is_(True)
+        ).update({"activa": False, "cerrada_en": ahora()})
+        return
+
     hoy = fecha_hoy()
     lotes = db.query(Lote).filter(Lote.producto_id == producto.id).all()
 

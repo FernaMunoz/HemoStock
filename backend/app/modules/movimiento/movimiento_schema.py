@@ -1,4 +1,5 @@
 import enum as _enum
+import re
 import uuid
 from datetime import date, datetime
 from typing import Literal
@@ -6,6 +7,16 @@ from typing import Literal
 from pydantic import Field, field_validator
 
 from app.base_schema import BaseSchema
+
+
+def _validar_codigo(valor: str, nombre: str) -> str:
+    """Letras y números, con los separadores habituales: «L2026-0417», «FAC 55/821»."""
+    valor = valor.strip()
+    if not valor:
+        raise ValueError(f"{nombre} es obligatorio.")
+    if not re.fullmatch(r"[\w\-/. ]+", valor) or not any(c.isalnum() for c in valor):
+        raise ValueError(f"{nombre} solo puede tener letras, números, guiones, puntos y «/».")
+    return valor
 
 
 class AdvertenciaOut(BaseSchema):
@@ -35,17 +46,13 @@ class EntradaRequest(BaseSchema):
 
     @field_validator("documento_respaldo")
     @classmethod
-    def documento_no_vacio(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("El documento de respaldo es obligatorio.")
-        return v.strip()
+    def documento_valido(cls, v: str) -> str:
+        return _validar_codigo(v, "El número de factura o guía")
 
     @field_validator("lote")
     @classmethod
-    def lote_no_vacio(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("El código de lote es obligatorio.")
-        return v.strip()
+    def lote_valido(cls, v: str) -> str:
+        return _validar_codigo(v, "El código de lote")
 
 
 class EntradaResponse(BaseSchema):

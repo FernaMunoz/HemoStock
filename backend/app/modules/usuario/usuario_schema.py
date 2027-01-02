@@ -27,6 +27,11 @@ class UsuarioCreate(BaseSchema):
     rol: RolUsuario
     id_tarjeta: str | None = Field(default=None, max_length=50)
 
+    @field_validator("id_tarjeta")
+    @classmethod
+    def tarjeta_vacia_es_nula(cls, v: str | None) -> str | None:
+        return (v.strip() or None) if v is not None else None
+
     @field_validator("contrasena")
     @classmethod
     def contrasena_valida(cls, v: str) -> str:
@@ -48,6 +53,11 @@ class UsuarioUpdate(BaseSchema):
     id_tarjeta: str | None = Field(default=None, max_length=50)
     contrasena: str | None = None
     activo: bool | None = None
+
+    @field_validator("id_tarjeta")
+    @classmethod
+    def tarjeta_vacia_es_nula(cls, v: str | None) -> str | None:
+        return (v.strip() or None) if v is not None else None
 
     @field_validator("contrasena")
     @classmethod

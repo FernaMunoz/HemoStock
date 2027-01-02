@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.modules.inventario.inventario_service import get_inventario
+from app.modules.inventario.inventario_service import ORDEN_VALIDO, get_inventario
 from app.modules.producto.producto_model import TipoProducto
 from app.modules.producto.producto_schema import EstadoProducto
 from app.security import SesionActual
@@ -22,7 +22,7 @@ def listar_inventario(
     vence_desde: date | None = Query(default=None, alias="venceDesde"),
     vence_hasta: date | None = Query(default=None, alias="venceHasta"),
     activo: bool = Query(default=True),
-    orden: str = Query(default="nombre"),
+    orden: str = Query(default="nombre", pattern=ORDEN_VALIDO),
     pagina: int = Query(default=1, ge=1),
     db: Session = Depends(get_db),
 ) -> JSONResponse:

@@ -58,7 +58,7 @@ def obtener_sesion_activa(
         db.commit()
         raise ErrorNegocio(
             "USUARIO_INACTIVO",
-            "Esta cuenta está desactivada. Consulte con la jefatura.",
+            "Usuario inactivo, contacte a la jefatura del servicio.",
             403,
         )
 
@@ -125,7 +125,7 @@ def _login_usuario(db: Session, nombre_usuario: str, contrasena: str) -> tuple[U
     if not usuario.activo:
         raise ErrorNegocio(
             "USUARIO_INACTIVO",
-            "Esta cuenta está desactivada. Consulte con la jefatura.",
+            "Usuario inactivo, contacte a la jefatura del servicio.",
             403,
         )
 
@@ -164,7 +164,7 @@ def _login_tarjeta(db: Session, id_tarjeta: str) -> tuple[Usuario, str, Configur
         db.commit()
         raise ErrorNegocio(
             "TARJETA_NO_RECONOCIDA",
-            "La tarjeta no está registrada en el sistema.",
+            "Tarjeta no reconocida. Intente de nuevo o ingrese con usuario y contraseña.",
             401,
         )
 
@@ -173,7 +173,7 @@ def _login_tarjeta(db: Session, id_tarjeta: str) -> tuple[Usuario, str, Configur
     if not usuario.activo:
         raise ErrorNegocio(
             "USUARIO_INACTIVO",
-            "Esta cuenta está desactivada. Consulte con la jefatura.",
+            "Usuario inactivo, contacte a la jefatura del servicio.",
             403,
         )
 

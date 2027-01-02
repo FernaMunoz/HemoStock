@@ -97,6 +97,8 @@ def actualizar_usuario(
     if usuario is None:
         raise ErrorNegocio("NO_ENCONTRADO", "No se encontró el usuario.", 404)
 
+    cambia_tarjeta = "id_tarjeta" in datos.model_fields_set
+
     # Proteger al único jefatura activo
     if datos.activo is False or (datos.rol is not None and datos.rol != RolUsuario.jefatura):
         if usuario.rol == RolUsuario.jefatura:
@@ -130,7 +132,7 @@ def actualizar_usuario(
         usuario.nombre_completo = datos.nombre_completo
     if datos.rol is not None:
         usuario.rol = datos.rol
-    if datos.id_tarjeta is not None:
+    if cambia_tarjeta:  # null explícito: quitar la tarjeta
         usuario.id_tarjeta = datos.id_tarjeta
     if datos.contrasena is not None:
         usuario.hash_contrasena = hashear_contrasena(datos.contrasena)
@@ -150,7 +152,7 @@ def actualizar_usuario(
             "usuario_id": usuario.id,
             "cambios": cambios,
             "cambio_contrasena": datos.contrasena is not None,
-            "cambio_tarjeta": datos.id_tarjeta is not None,
+            "cambio_tarjeta": cambia_tarjeta,
         },
         usuario_actual.id,
     )

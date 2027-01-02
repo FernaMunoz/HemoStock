@@ -321,7 +321,7 @@ Esta ruta **no** revisa si el tipo del producto corresponde al rol, para que cua
 **Validaciones:**
 - `cantidad`: entero mayor que 0.
 - `fechaVencimiento`: posterior a hoy.
-- `lote` y `documentoRespaldo`: obligatorios, alfanuméricos.
+- `lote` y `documentoRespaldo`: obligatorios, alfanuméricos. También aceptan espacios, guiones, guiones bajos, puntos y `/`.
 - Si el lote no existe para ese producto, se crea.
 
 **201** (o **200**, si el `idCliente` ya existía):
@@ -409,6 +409,7 @@ Esta ruta **no** revisa si el tipo del producto corresponde al rol, para que cua
 - `403 TIPO_NO_PERMITIDO`.
 - `404 NO_ENCONTRADO`.
 - `409 MOVIMIENTO_YA_AJUSTADO`, con `detalle: { "ajusteId": 1601 }`, si el movimiento ya fue corregido o es un ajuste.
+- `409 PRODUCTO_INACTIVO`, si el producto está desactivado: hay que reactivarlo antes.
 - `409 STOCK_INSUFICIENTE`, si el ajuste dejaría el lote en negativo.
 
 ### `GET /movimientos` (RF-09)
@@ -450,14 +451,14 @@ Esta ruta **no** revisa si el tipo del producto corresponde al rol, para que cua
 | `estado` | `disponible`, `stock_bajo`, `por_vencer` o `vencido`. Incluye los productos que tienen ese valor en `estados` | todos |
 | `venceDesde` y `venceHasta` | Fechas, ambas incluidas. Productos con algún lote con stock que vence en ese rango; se puede enviar solo una | — |
 | `activo` | `true` o `false`. Con `false`, lista los productos desactivados, para poder reactivarlos | `true` |
-| `orden` | `nombre`, `stockDisponible` o `proximoVencimiento`; con `-` delante es descendente (`-stockDisponible`) | `nombre` |
+| `orden` | `nombre`, `tipo`, `stockDisponible`, `stockMinimo`, `proximoVencimiento` o `estado` (del más urgente al menos urgente); con `-` delante es descendente (`-stockDisponible`). Los productos sin el dato van al final | `nombre` |
 | `pagina` | número | 1 |
 
 **200:** lista paginada. Cada ítem es un objeto Producto con un campo extra, `proximoVencimiento` (fecha o `null`).
 
 Para ver el detalle de los lotes de un producto, se usa `GET /productos/{id}/lotes?incluirVencidos=true`.
 
-**Errores:** `400 DATO_INVALIDO`, si `q` tiene menos de 2 caracteres o `estado` no es válido; `400 PERIODO_INVALIDO`, si `venceDesde` es posterior a `venceHasta`.
+**Errores:** `400 DATO_INVALIDO`, si `q` tiene menos de 2 caracteres, o `estado` u `orden` no son válidos; `400 PERIODO_INVALIDO`, si `venceDesde` es posterior a `venceHasta`.
 
 ---
 
@@ -543,7 +544,8 @@ En las alertas de vencimiento, `lote` trae `{ id, codigoLote, fechaVencimiento, 
 }
 ```
 
-- `consumo` = usos + ajustes sobre usos.
+- `consumo` = usos + ajustes sobre usos. Puede ser negativo si en el período se ajustó un uso anterior.
+- `productosBajoMinimo` considera los filtros de tipo y producto.
 - Las bajas se cuentan aparte, como pérdidas.
 
 **200 con `formato=pdf` o `xlsx`:** el archivo, con su `Content-Type` y el encabezado `Content-Disposition: attachment; filename="Reporte_consumo_2026-11-01_2026-11-30.pdf"`. El frontend descarga la respuesta como `blob`.
@@ -637,7 +639,7 @@ La lista nunca incluye la contraseña, y del id de tarjeta solo indica si el usu
 
 ### `PUT /usuarios/{id}`
 
-**Rol:** jefatura. Se envían solo los campos que cambian: `nombreCompleto`, `rol`, `idTarjeta`, `contrasena` o `activo`. Con `"activo": false` se desactiva el usuario; los usuarios no se eliminan.
+**Rol:** jefatura. Se envían solo los campos que cambian: `nombreCompleto`, `rol`, `idTarjeta`, `contrasena` o `activo`. Con `"activo": false` se desactiva el usuario; los usuarios no se eliminan. Con `"idTarjeta": null` se le quita la tarjeta.
 
 **200:** el usuario actualizado.
 
@@ -676,4 +678,4 @@ La lista nunca incluye la contraseña, y del id de tarjeta solo indica si el usu
 | Versión | Fecha | Cambio | Aprobado por |
 |---|---|---|---|
 | 1.0 | 29/12/2026 | Versión inicial, a partir de la sección 4.2 de la especificación de interfaces | |
-| 1.1 | 02/01/2027 | Propuesta para cumplir el SRS: `estados` y filtros por lote y vencimiento (RF-08), historial del producto (RF-12), `codigoLote` (RF-09), `tipoProducto` en alertas (RF-03), productos inactivos (RF-06), `comentario` de las bajas (RF-02) y consultas automáticas que no renuevan la sesión (RF-04). No quita ni renombra campos | Pendiente |
+| 1.1 | 02/01/2027 | Propuesta para cumplir el SRS: `estados` y filtros por lote y vencimiento (RF-08), historial del producto (RF-12), `codigoLote` (RF-09), `tipoProducto` en alertas (RF-03), productos inactivos (RF-06), `comentario` de las bajas (RF-02) consultas automáticas que no renuevan la sesión (RF-04), más columnas para ordenar (RF-08), quitar la tarjeta (RF-07) y rechazo de ajustes en productos inactivos (RF-12). No quita ni renombra campos | Pendiente |

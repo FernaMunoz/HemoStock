@@ -7,7 +7,7 @@ _scheduler = BackgroundScheduler(timezone="America/Santiago")
 
 
 def _revisar_diaria() -> None:
-    """Recalcula alertas para todos los productos activos y actualiza ultima_revision."""
+    """Recalcula alertas para todos los productos y actualiza ultima_revision."""
     from app.db import SessionLocal
     from app.modules.alerta.alerta_service import _recalcular_para_producto
     from app.modules.configuracion.configuracion_model import Configuracion
@@ -21,7 +21,7 @@ def _revisar_diaria() -> None:
             logger.warning("Sin configuración, omitiendo revisión diaria")
             return
         plazo = config.plazo_aviso_dias
-        productos = db.query(Producto).filter(Producto.activo == True).all()  # noqa: E712
+        productos = db.query(Producto).all()
         for producto in productos:
             _recalcular_para_producto(db, producto, plazo)
         config.ultima_revision = ahora().date()

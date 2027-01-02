@@ -16,11 +16,13 @@ Sistema web de inventario de insumos y reactivos para el Servicio de Medicina Tr
 | 🟡 | Cumplido en parte: se indica qué falta |
 | ⬜ | Sin comprobar |
 
-**Ningún requisito está completo todavía, porque falta el frontend.** La columna «Backend» indica si la API cumple el requisito. RF-02, RF-03, RF-04, RF-06, RF-08, RF-09 y RF-12 usan la versión 1.1 de `docs/api.md`, que aún es una propuesta pendiente de aprobación.
+**Ningún requisito está completo todavía, porque falta el frontend.** La columna «Backend» indica si la API cumple el requisito. RF-02, RF-03, RF-04, RF-06, RF-07, RF-08, RF-09, RF-10 y RF-12 usan la versión 1.1 de `docs/api.md`, que aún es una propuesta pendiente de aprobación.
 
 ### Requisitos funcionales
 
-Todos se comprobaron con pruebas automáticas (pytest) contra PostgreSQL 16. Los archivos están en `backend/tests/`.
+Todos se comprobaron con pruebas automáticas (pytest) contra PostgreSQL 16. Los archivos están en `backend/tests/`. Además, `test_revision_srs.py` cubre las diferencias encontradas al comparar cada tabla de excepciones del SRS con la API.
+
+**Por aclarar en el SRS:** el RF-08 suma al stock los lotes vencidos y el RF-03 no. La API sigue al RF-03.
 
 | ID | Requisito | Backend | Frontend | Cómo se comprobó | Qué falta en el backend |
 |---|---|---|---|---|---|
@@ -51,7 +53,7 @@ Todos se comprobaron con pruebas automáticas (pytest) contra PostgreSQL 16. Los
 
 ### Repetir las pruebas
 
-Última ejecución: **220 pruebas aprobadas, 0 fallidas** (02/01/2027, Python 3.13, Windows 11).
+Última ejecución: **236 pruebas aprobadas, 0 fallidas** (02/01/2027, Python 3.13, Windows 11).
 
 ```bash
 docker compose up -d db

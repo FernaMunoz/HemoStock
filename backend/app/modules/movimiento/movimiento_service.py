@@ -230,7 +230,12 @@ def registrar_salida(
         )
 
     if lote.stock == 0:
-        raise ErrorNegocio("SIN_STOCK", "El lote no tiene stock disponible.", 409)
+        raise ErrorNegocio(
+            "SIN_STOCK",
+            "No hay stock registrado de este lote. Puede haber una diferencia con el "
+            "stock físico: revíselo antes de continuar.",
+            409,
+        )
 
     if datos.cantidad > lote.stock:
         raise ErrorNegocio(
@@ -326,6 +331,7 @@ def registrar_ajuste(
             "MOVIMIENTO_YA_AJUSTADO",
             "No se puede ajustar un ajuste.",
             409,
+            detalle={"ajusteId": original.id},
         )
 
     lote = _bloquear_lote(db, original.lote_id)
@@ -350,6 +356,13 @@ def registrar_ajuste(
 
     producto = db.query(Producto).filter(Producto.id == lote.producto_id).first()
     _verificar_tipo_producto(db, usuario, producto)
+
+    if not producto.activo:
+        raise ErrorNegocio(
+            "PRODUCTO_INACTIVO",
+            "El producto está desactivado. Reactívelo antes de registrar el ajuste.",
+            409,
+        )
 
     if original.tipo == TipoMovimiento.entrada:
         variacion = datos.cantidad_corregida - original.cantidad

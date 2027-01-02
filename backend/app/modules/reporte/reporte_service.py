@@ -104,7 +104,8 @@ def generar_reporte_datos(
     for pid in sorted(productos_vistos, key=lambda x: productos_vistos[x].nombre.lower()):
         prod = productos_vistos[pid]
         stats = grupos[pid]
-        consumo = max(0, -stats["variacion_neta_uso"])
+        # Puede ser negativo si se ajusta un uso registrado en un período anterior
+        consumo = -stats["variacion_neta_uso"]
 
         lotes = db.query(Lote).filter(Lote.producto_id == pid).all()
         stock_actual = sum(l.stock for l in lotes if l.fecha_vencimiento > hoy)
@@ -131,13 +132,15 @@ def generar_reporte_datos(
         m.cantidad for m, _, _ in rows if m.tipo == TipoMovimiento.baja
     )
 
-    productos_todos = (
-        db.query(Producto)
-        .filter(Producto.activo == True, Producto.stock_minimo != None)  # noqa: E711 E712
-        .all()
+    con_minimo = db.query(Producto).filter(
+        Producto.activo.is_(True), Producto.stock_minimo.is_not(None)
     )
+    if tipo is not None:
+        con_minimo = con_minimo.filter(Producto.tipo == tipo)
+    if producto_id is not None:
+        con_minimo = con_minimo.filter(Producto.id == producto_id)
     bajo_minimo = 0
-    for prod in productos_todos:
+    for prod in con_minimo:
         lotes = db.query(Lote).filter(Lote.producto_id == prod.id).all()
         disp = sum(l.stock for l in lotes if l.fecha_vencimiento > hoy)
         if disp <= prod.stock_minimo:  # type: ignore[operator]

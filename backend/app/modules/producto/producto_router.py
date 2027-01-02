@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.db import get_db
+from app.modules.alerta.alerta_service import recalcular_alertas_producto
 from app.modules.producto.producto_schema import (
     LotesProductoResponse,
     ProductoCreate,
@@ -53,6 +54,8 @@ def put_producto(
     _, usuario = sesion_usuario
     resultado = actualizar_producto(db, producto_id, datos, usuario)
     db.commit()
+    if datos.activo is not None:
+        recalcular_alertas_producto(resultado.codigo_barras)
     return resultado
 
 
@@ -63,7 +66,6 @@ def put_stock_minimo(
     sesion_usuario: tuple = Depends(require_rol(RolUsuario.jefatura)),
     db: Session = Depends(get_db),
 ) -> ProductoOut:
-    from app.modules.alerta.alerta_service import recalcular_alertas_producto
     from app.modules.producto.producto_model import Producto as _Producto
     _, usuario = sesion_usuario
     resultado = actualizar_stock_minimo(db, producto_id, datos.stock_minimo, usuario)
