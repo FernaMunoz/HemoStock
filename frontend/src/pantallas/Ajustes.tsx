@@ -40,7 +40,7 @@ export function Ajustes() {
   const [error, setError] = useState<string | null>(null);
   const [vez, setVez] = useState(0);
   const [mensaje, setMensaje] = useMensaje();
-  const [abriendo, setAbriendo] = useState<number | null>(null);
+  const abriendo = useRef(false);
   const [ajustado, setAjustado] = useState<Ajustado | null>(null);
   const buscador = useRef<ControlBuscador>(null);
   const enfocarDespues = useEnfocarDespues(ajustado !== null);
@@ -77,8 +77,10 @@ export function Ajustes() {
   }
 
   async function abrir(movimiento: Movimiento) {
+    // No se desactiva el botón: perdería el foco, que vuelve a él al cerrar el diálogo
+    if (abriendo.current) return;
+    abriendo.current = true;
     setMensaje(null);
-    setAbriendo(movimiento.id);
     try {
       const { producto: actual, lotes } = await api.get<{ producto: Producto; lotes: Lote[] }>(
         `/productos/${movimiento.producto.id}/lotes?incluirVencidos=true`,
@@ -92,7 +94,7 @@ export function Ajustes() {
     } catch (e) {
       setMensaje({ tipo: "error", texto: mensajeDe(e) });
     } finally {
-      setAbriendo(null);
+      abriendo.current = false;
     }
   }
 
@@ -190,7 +192,6 @@ export function Ajustes() {
                           <button
                             type="button"
                             className="boton boton-secundario boton-corto"
-                            disabled={abriendo !== null}
                             aria-label={`Registrar ajuste: ${NOMBRE_MOVIMIENTO[m.tipo]} de ${m.cantidad}, ${m.producto.nombre}, lote ${m.lote.codigoLote}`}
                             onClick={() => abrir(m)}
                           >

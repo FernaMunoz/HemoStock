@@ -15,9 +15,11 @@ interface PropsEncabezado {
   /** Columna por la que se ordena; con «-» delante, descendente. */
   orden: string;
   alOrdenar: (orden: string) => void;
+  /** Agrega una última columna para los botones de cada fila. */
+  conAcciones?: boolean;
 }
 
-export function Encabezado({ columnas, orden, alOrdenar }: PropsEncabezado) {
+export function Encabezado({ columnas, orden, alOrdenar, conAcciones }: PropsEncabezado) {
   const descendente = orden.startsWith("-");
   return (
     <thead>
@@ -42,6 +44,7 @@ export function Encabezado({ columnas, orden, alOrdenar }: PropsEncabezado) {
             </th>
           );
         })}
+        {conAcciones && <th scope="col">Acciones</th>}
       </tr>
     </thead>
   );

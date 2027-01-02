@@ -65,3 +65,10 @@ export const conSigno = (n: number) =>
 /** El motivo de una baja es un código; el de un ajuste, un texto. */
 export const mostrarMotivo = ({ tipo, motivo }: Movimiento) =>
   motivo === null ? "—" : tipo === "baja" ? (NOMBRE_MOTIVO[motivo] ?? motivo) : motivo;
+
+/** Acepta `7:30`, `07:30` y `0730`. Devuelve `hh:mm`, o `null` si no existe. */
+export function leerHora(texto: string): string | null {
+  const partes = /^(\d{1,2}):(\d{2})$/.exec(texto.trim()) ?? /^(\d{2})(\d{2})$/.exec(texto.trim());
+  if (!partes || Number(partes[1]) > 23 || Number(partes[2]) > 59) return null;
+  return `${partes[1].padStart(2, "0")}:${partes[2]}`;
+}

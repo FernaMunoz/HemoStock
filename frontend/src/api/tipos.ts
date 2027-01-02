@@ -132,3 +132,13 @@ export interface Reporte {
   indicadores: { movimientos: number; productosBajoMinimo: number; unidadesDadasDeBaja: number };
   productos: ProductoReporte[];
 }
+
+export interface Configuracion {
+  plazoAvisoDias: number;
+  /** `hh:mm`, en 24 horas. */
+  horaRevision: string;
+  actualizadoPor: { id: number; nombreCompleto: string } | null;
+  actualizadoEn: string | null;
+  /** Productos activos sin stock mínimo. */
+  productosPendientes: Pick<Producto, "id" | "codigoBarras" | "nombre" | "tipo">[];
+}

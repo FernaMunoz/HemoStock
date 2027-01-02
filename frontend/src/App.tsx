@@ -6,6 +6,7 @@ import { Mensaje } from "./componentes/Mensaje";
 import { MENU } from "./menu";
 import { Ajustes } from "./pantallas/Ajustes";
 import { Alertas } from "./pantallas/Alertas";
+import { Configuracion } from "./pantallas/Configuracion";
 import { Entrada } from "./pantallas/Entrada";
 import { Inventario } from "./pantallas/Inventario";
 import { Ingreso } from "./pantallas/Ingreso";
@@ -25,6 +26,7 @@ const PANTALLAS: Record<string, JSX.Element> = {
   "/alertas": <Alertas />,
   "/trazabilidad": <Trazabilidad />,
   "/reportes": <Reportes />,
+  "/configuracion": <Configuracion />,
 };
 
 export function App() {

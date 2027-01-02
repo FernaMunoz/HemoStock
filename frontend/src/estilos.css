@@ -149,8 +149,12 @@ button {
   gap: 6px;
 }
 
-.ayuda {
+/* La explicación se ubica según el campo completo, para no salirse de la pantalla */
+.campo-titulo {
   position: relative;
+}
+
+.ayuda {
   display: inline-flex;
 }
 
@@ -175,7 +179,7 @@ button {
   bottom: 100%;
   left: 0;
   width: max-content;
-  max-width: 260px;
+  max-width: min(260px, 100%);
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--azul-oscuro);
@@ -329,6 +333,8 @@ form.busqueda {
 
 .criterios {
   display: grid;
+  /* Una tabla ancha se desplaza dentro de la tarjeta, sin ensancharla */
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -464,6 +470,11 @@ form.busqueda {
   background: none;
   text-align: left;
   cursor: pointer;
+}
+
+.parecidos .enlace {
+  color: var(--azul);
+  font-weight: 600;
 }
 
 .parecidos li button:hover {
