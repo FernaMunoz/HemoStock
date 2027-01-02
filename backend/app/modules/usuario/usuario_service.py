@@ -101,7 +101,7 @@ def actualizar_usuario(
 
     # Proteger al único jefatura activo
     if datos.activo is False or (datos.rol is not None and datos.rol != RolUsuario.jefatura):
-        if usuario.rol == RolUsuario.jefatura:
+        if usuario.rol == RolUsuario.jefatura and usuario.activo:
             activos = (
                 db.query(Usuario)
                 .filter(Usuario.rol == RolUsuario.jefatura, Usuario.activo == True)  # noqa: E712

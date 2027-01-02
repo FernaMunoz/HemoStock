@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.errors import (
+    ORIGENES_PERMITIDOS,
     ErrorNegocio,
     handler_error_interno,
     handler_error_negocio,
@@ -32,7 +33,7 @@ app = FastAPI(title="HemoStock API", version="1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=ORIGENES_PERMITIDOS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

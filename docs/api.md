@@ -116,7 +116,7 @@ Todos los errores tienen el mismo formato:
 | 409 | `NOMBRE_USUARIO_DUPLICADO` · `TARJETA_DUPLICADA` | El dato ya pertenece a otro usuario | Marca el campo |
 | 409 | `ULTIMA_JEFATURA` | Se intenta desactivar al único usuario jefatura activo, o cambiar su rol | Muestra el mensaje |
 | 423 | `CUENTA_BLOQUEADA` | 5 intentos fallidos seguidos | Muestra los minutos restantes (`detalle.minutosRestantes`) |
-| 500 | `ERROR_INTERNO` | Falla inesperada | "No se pudo guardar. Intente nuevamente." Conserva lo escrito |
+| 500 | `ERROR_INTERNO` | Falla inesperada | Muestra el `mensaje`, que dice si falló al guardar, consultar, descargar o ingresar. Conserva lo escrito |
 
 Algunos errores incluyen un objeto `detalle` con datos extra. Se indica en cada ruta.
 
@@ -364,7 +364,7 @@ Esta ruta **no** revisa si el tipo del producto corresponde al rol, para que cua
 ```
 
 - `tipo`: `uso` o `baja`.
-- `cantidad`: entero mayor que 0, y no mayor que el stock del lote.
+- `cantidad`: entero mayor que 0, y no mayor que el stock del lote. Si no se envía, es 1.
 - `motivoBaja`: obligatorio si `tipo` es `baja`. Puede ser `vencido`, `danado` u `otro`.
 - `comentario`: opcional.
 
@@ -422,11 +422,12 @@ Esta ruta **no** revisa si el tipo del producto corresponde al rol, para que cua
 - `desde` y `hasta` (fechas).
 - `usuario` (id).
 - `tipo`: `entrada`, `uso`, `baja` o `ajuste`.
+- `orden`: `fechaHora` (por defecto), `tipo`, `producto`, `lote`, `cantidad`, `stockLote`, `usuario` o `motivo`; con `-` delante es descendente. Las filas sin el dato van al final.
 - `pagina`.
 
-**200:** lista paginada de objetos Movimiento, en orden cronológico. Cada movimiento incluye `stockLote`, el stock del lote después de ese movimiento.
+**200:** lista paginada de objetos Movimiento, en orden cronológico si no se indica otro. Cada movimiento incluye `stockLote`, el stock del lote después de ese movimiento.
 
-**Errores:** `400 PERIODO_INVALIDO`, `403 SIN_PERMISO`.
+**Errores:** `400 DATO_INVALIDO`, `400 PERIODO_INVALIDO`, `403 SIN_PERMISO`.
 
 ### `GET /movimientos/recientes`
 
@@ -451,10 +452,10 @@ Esta ruta **no** revisa si el tipo del producto corresponde al rol, para que cua
 | `estado` | `disponible`, `stock_bajo`, `por_vencer` o `vencido`. Incluye los productos que tienen ese valor en `estados` | todos |
 | `venceDesde` y `venceHasta` | Fechas, ambas incluidas. Productos con algún lote con stock que vence en ese rango; se puede enviar solo una | — |
 | `activo` | `true` o `false`. Con `false`, lista los productos desactivados, para poder reactivarlos | `true` |
-| `orden` | `nombre`, `tipo`, `stockDisponible`, `stockMinimo`, `proximoVencimiento` o `estado` (del más urgente al menos urgente); con `-` delante es descendente (`-stockDisponible`). Los productos sin el dato van al final | `nombre` |
+| `orden` | `nombre`, `tipo`, `stockDisponible`, `stockMinimo`, `proximoVencimiento`, `loteProximo` o `estado` (del más urgente al menos urgente); con `-` delante es descendente (`-stockDisponible`). Los productos sin el dato van al final | `nombre` |
 | `pagina` | número | 1 |
 
-**200:** lista paginada. Cada ítem es un objeto Producto con un campo extra, `proximoVencimiento` (fecha o `null`).
+**200:** lista paginada. Cada ítem es un objeto Producto con dos campos extra del lote no vencido que vence primero: `proximoVencimiento` (fecha o `null`) y `loteProximo` (código del lote o `null`).
 
 Para ver el detalle de los lotes de un producto, se usa `GET /productos/{id}/lotes?incluirVencidos=true`.
 
@@ -472,6 +473,7 @@ Para ver el detalle de los lotes de un producto, se usa `GET /productos/{id}/lot
 - `activa`: por defecto `true`.
 - `tipo`: `stock_bajo`, `proximo_vencimiento` o `vencido`.
 - `tipoProducto`: `insumo` o `reactivo`. Le sirve a la jefatura, que ve las alertas de ambos.
+- `orden`: `creadaEn`, `tipo` (del más urgente al menos urgente), `producto`, `tipoProducto`, `lote`, `stockLote`, `stockDisponible`, `stockMinimo`, `diasRestantes`, `revisadaEn` o `cerradaEn`; con `-` delante es descendente. Por defecto, `-creadaEn`. Las filas sin el dato van al final.
 - `pagina`.
 
 **200:**
@@ -506,7 +508,7 @@ En las alertas de vencimiento, `lote` trae `{ id, codigoLote, fechaVencimiento, 
 
 ### `PATCH /alertas/{id}/revisada`
 
-**Rol:** todos, solo sus propias alertas. Sin cuerpo. Marca la alerta como revisada; no la cierra.
+**Rol:** todos, solo sus propias alertas. Sin cuerpo. Marca la alerta como revisada; no la cierra. Si era de próximo vencimiento y el lote vence, la alerta pasa a `vencido` y vuelve a quedar sin revisar.
 
 **200:** la alerta actualizada, con `revisadaPor: { id, nombreCompleto }` y `revisadaEn`.
 
@@ -598,7 +600,7 @@ Si no hay movimientos en el período, responde `200` con `productos: []`, y el f
 { "stockMinimo": 5 }
 ```
 
-`stockMinimo` debe ser un entero mayor o igual a 0.
+`stockMinimo` debe ser un entero entre 0 y 1.000.000.
 
 **200:** el objeto Producto actualizado. Las alertas de ese producto se recalculan.
 
@@ -678,4 +680,4 @@ La lista nunca incluye la contraseña, y del id de tarjeta solo indica si el usu
 | Versión | Fecha | Cambio | Aprobado por |
 |---|---|---|---|
 | 1.0 | 29/12/2026 | Versión inicial, a partir de la sección 4.2 de la especificación de interfaces | |
-| 1.1 | 02/01/2027 | Propuesta para cumplir el SRS: `estados` y filtros por lote y vencimiento (RF-08), historial del producto (RF-12), `codigoLote` (RF-09), `tipoProducto` en alertas (RF-03), productos inactivos (RF-06), `comentario` de las bajas (RF-02) consultas automáticas que no renuevan la sesión (RF-04), más columnas para ordenar (RF-08), quitar la tarjeta (RF-07) y rechazo de ajustes en productos inactivos (RF-12). No quita ni renombra campos | Pendiente |
+| 1.1 | 02/01/2027 | Propuesta para cumplir el SRS: `estados` y filtros por lote y vencimiento (RF-08), historial del producto (RF-12), `codigoLote` (RF-09), `tipoProducto` en alertas (RF-03), productos inactivos (RF-06), `comentario` de las bajas (RF-02), consultas automáticas que no renuevan la sesión (RF-04), orden por columna en inventario, historial y alertas (3.1.1), `loteProximo` en el inventario (RF-08), cantidad 1 por defecto en las salidas (RF-02), nueva revisión al vencer un lote (RF-03), quitar la tarjeta (RF-07) y rechazo de ajustes en productos inactivos (RF-12). No quita ni renombra campos | Pendiente |

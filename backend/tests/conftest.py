@@ -1,10 +1,13 @@
+from collections.abc import Generator
+from datetime import date, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 
 # Deshabilitar el scheduler APScheduler antes de que se cree cualquier TestClient
 from app.config import settings as _settings
 _settings.habilitar_scheduler = False  # type: ignore[misc]
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from app.base import Base
@@ -249,3 +252,57 @@ def producto_reactivo(db: Session, usuario_tm: Usuario):
     db.add(p)
     db.flush()
     return p
+
+
+# ---------------------------------------------------------------------------
+# Sesiones reales
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def bd_real() -> Generator[None, None, None]:
+    """Una sesión de BD por solicitud, igual que en producción. Borra todo al final."""
+    from app.modules.producto.producto_model import TipoProducto, UnidadMedida
+    from app.reloj import ahora, fijar_ahora
+
+    assert "test" in (test_engine.url.database or ""), "Solo contra la base de prueba"
+
+    def _get_db() -> Generator[Session, None, None]:
+        with Session(test_engine, autoflush=False) as sesion:
+            yield sesion
+
+    with Session(test_engine) as s:
+        tens = _crear_usuario(s, "real_tens", RolUsuario.tens, "TARJ-REAL-01")
+        tm = _crear_usuario(s, "real_tm", RolUsuario.tm, "TARJ-REAL-02")
+        for codigo, tipo, autor in (
+            ("REAL-INS", TipoProducto.insumo, tens),
+            ("REAL-REA", TipoProducto.reactivo, tm),
+        ):
+            producto = Producto(
+                codigo_barras=codigo,
+                nombre=f"Producto {codigo}",
+                tipo=tipo,
+                unidad_medida=UnidadMedida.caja,
+                activo=True,
+                creado_por=autor.id,
+                creado_en=ahora(),
+            )
+            s.add(producto)
+            s.flush()
+            s.add(
+                Lote(
+                    producto_id=producto.id,
+                    codigo_lote=f"L-{codigo}",
+                    fecha_vencimiento=date.today() + timedelta(days=180),
+                    stock=5,
+                )
+            )
+        s.commit()
+
+    app.dependency_overrides[get_db] = _get_db
+    yield
+    app.dependency_overrides.clear()
+    fijar_ahora(None)
+    tablas = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    with test_engine.begin() as conexion:
+        conexion.execute(text(f"TRUNCATE {tablas} RESTART IDENTITY CASCADE"))

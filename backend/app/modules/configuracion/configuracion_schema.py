@@ -1,9 +1,8 @@
 import re
-from datetime import datetime
 
 from pydantic import field_validator
 
-from app.base_schema import BaseSchema
+from app.base_schema import BaseSchema, FechaHora
 
 
 class UsuarioResumenConfig(BaseSchema):
@@ -22,7 +21,7 @@ class ConfiguracionOut(BaseSchema):
     plazo_aviso_dias: int
     hora_revision: str  # "HH:MM"
     actualizado_por: UsuarioResumenConfig | None
-    actualizado_en: datetime | None
+    actualizado_en: FechaHora | None
     productos_pendientes: list[ProductoPendienteOut]
 
 

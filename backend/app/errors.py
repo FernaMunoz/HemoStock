@@ -6,6 +6,8 @@ from fastapi.responses import JSONResponse
 
 logger = logging.getLogger(__name__)
 
+ORIGENES_PERMITIDOS = ["http://localhost:5173"]
+
 
 class ErrorNegocio(Exception):
     def __init__(
@@ -47,7 +49,6 @@ _MENSAJES_VALIDACION = {
     "int_type": "Debe ser un número entero.",
     "int_parsing": "Debe ser un número entero.",
     "int_from_float": "Debe ser un número entero.",
-    "less_than_equal": "El número es demasiado grande.",
 }
 
 
@@ -58,6 +59,9 @@ def _mensaje_validacion(error: dict) -> str:
         return str(error["ctx"]["error"])
     if tipo == "string_too_long":
         return f"No puede superar los {error['ctx']['max_length']} caracteres."
+    if tipo == "less_than_equal":
+        maximo = f"{error['ctx']['le']:,}".replace(",", ".")
+        return f"El valor máximo permitido es {maximo}."
     if tipo.startswith("date"):
         return "La fecha no es válida."
     return _MENSAJES_VALIDACION.get(tipo, "El dato enviado no es válido.")
@@ -77,10 +81,32 @@ async def handler_validation_error(
     return _respuesta_error("DATO_INVALIDO", mensaje, campo, 400)
 
 
+def _mensaje_error_interno(request: Request) -> str:
+    """Dice qué fue lo que falló: consultar, descargar, ingresar o guardar."""
+    ruta = request.url.path
+    if request.method == "GET":
+        if ruta.startswith("/api/inventario"):
+            return "No es posible consultar el stock en este momento. Intente nuevamente."
+        if request.query_params.get("formato", "json") != "json":
+            return "No se pudo descargar el reporte. Intente nuevamente."
+        return "No es posible consultar los datos en este momento. Intente nuevamente."
+    if ruta == "/api/auth/login":
+        return "No es posible ingresar en este momento. Intente nuevamente."
+    return "No se pudo guardar. Intente nuevamente."
+
+
 async def handler_error_interno(request: Request, exc: Exception) -> JSONResponse:
     logger.exception("Error inesperado en %s %s: %s", request.method, request.url, exc)
-    return _respuesta_error(
+    respuesta = _respuesta_error(
         "ERROR_INTERNO",
-        "No se pudo guardar. Intente nuevamente.",
+        _mensaje_error_interno(request),
         status=500,
     )
+    # Esta respuesta no pasa por el middleware de CORS: sin estas cabeceras, el
+    # navegador no deja que el frontend lea el mensaje.
+    origen = request.headers.get("origin")
+    if origen in ORIGENES_PERMITIDOS:
+        respuesta.headers["Access-Control-Allow-Origin"] = origen
+        respuesta.headers["Access-Control-Allow-Credentials"] = "true"
+        respuesta.headers["Vary"] = "Origin"
+    return respuesta

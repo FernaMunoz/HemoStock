@@ -85,10 +85,22 @@ def obtener_config(db: Session) -> Configuracion:
 # ---------------------------------------------------------------------------
 
 
-def _verificar_bloqueo(usuario: Usuario) -> None:
+def _registrar_ingreso_rechazado(db: Session, usuario: Usuario, motivo: str) -> None:
+    """Hace commit porque el error que viene después descarta la transacción."""
+    registrar(
+        db,
+        "login_rechazado",
+        {"nombre_usuario": usuario.nombre_usuario, "motivo": motivo},
+        usuario.id,
+    )
+    db.commit()
+
+
+def _verificar_bloqueo(db: Session, usuario: Usuario) -> None:
     if usuario.bloqueado_hasta and usuario.bloqueado_hasta > ahora():
         segundos = (usuario.bloqueado_hasta - ahora()).total_seconds()
         minutos = max(1, int(segundos / 60) + (1 if segundos % 60 > 0 else 0))
+        _registrar_ingreso_rechazado(db, usuario, "CUENTA_BLOQUEADA")
         raise ErrorNegocio(
             "CUENTA_BLOQUEADA",
             f"La cuenta está bloqueada. Intente en {minutos} minuto(s).",
@@ -120,9 +132,10 @@ def _login_usuario(db: Session, nombre_usuario: str, contrasena: str) -> tuple[U
         db.commit()
         raise ErrorNegocio("CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos.", 401)
 
-    _verificar_bloqueo(usuario)
+    _verificar_bloqueo(db, usuario)
 
     if not usuario.activo:
+        _registrar_ingreso_rechazado(db, usuario, "USUARIO_INACTIVO")
         raise ErrorNegocio(
             "USUARIO_INACTIVO",
             "Usuario inactivo, contacte a la jefatura del servicio.",
@@ -168,9 +181,10 @@ def _login_tarjeta(db: Session, id_tarjeta: str) -> tuple[Usuario, str, Configur
             401,
         )
 
-    _verificar_bloqueo(usuario)
+    _verificar_bloqueo(db, usuario)
 
     if not usuario.activo:
+        _registrar_ingreso_rechazado(db, usuario, "USUARIO_INACTIVO")
         raise ErrorNegocio(
             "USUARIO_INACTIVO",
             "Usuario inactivo, contacte a la jefatura del servicio.",

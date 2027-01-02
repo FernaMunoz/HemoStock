@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.base_schema import Pagina, TextoConsulta
 from app.db import get_db
 from app.modules.auth.auth_service import obtener_config
 from app.modules.movimiento.movimiento_model import TipoMovimiento
@@ -17,6 +18,7 @@ from app.modules.movimiento.movimiento_schema import (
     SalidaRequest,
 )
 from app.modules.movimiento.movimiento_service import (
+    ORDEN_HISTORIAL_VALIDO,
     get_movimientos,
     get_movimientos_producto,
     get_movimientos_recientes,
@@ -87,12 +89,13 @@ def listar_movimientos(
     sesion_usuario: tuple = Depends(require_rol(RolUsuario.jefatura)),
     producto: int | None = Query(default=None),
     lote: int | None = Query(default=None),
-    codigo_lote: str | None = Query(default=None, alias="codigoLote"),
+    codigo_lote: TextoConsulta | None = Query(default=None, alias="codigoLote"),
     desde: date | None = Query(default=None),
     hasta: date | None = Query(default=None),
     usuario: int | None = Query(default=None),
     tipo: TipoMovimiento | None = Query(default=None),
-    pagina: int = Query(default=1, ge=1),
+    orden: str = Query(default="fechaHora", pattern=ORDEN_HISTORIAL_VALIDO),
+    pagina: Pagina = 1,
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     items, total = get_movimientos(
@@ -100,6 +103,7 @@ def listar_movimientos(
         producto_id=producto,
         lote_id=lote,
         codigo_lote=codigo_lote,
+        orden=orden,
         desde=desde,
         hasta=hasta,
         usuario_id=usuario,
@@ -113,7 +117,7 @@ def listar_movimientos(
 def listar_movimientos_producto(
     producto_id: int,
     sesion_usuario: tuple = Depends(require_rol(RolUsuario.tens, RolUsuario.tm)),
-    pagina: int = Query(default=1, ge=1),
+    pagina: Pagina = 1,
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     _, usuario = sesion_usuario

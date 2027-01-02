@@ -1,8 +1,8 @@
-from datetime import date, datetime
+from datetime import date
 
 from pydantic import BaseModel
 
-from app.base_schema import BaseSchema
+from app.base_schema import BaseSchema, FechaHora
 
 
 class ProductoResumenAlerta(BaseSchema):
@@ -32,10 +32,10 @@ class AlertaOut(BaseSchema):
     stock_minimo: int | None
     dias_restantes: int | None
     activa: bool
-    creada_en: datetime
+    creada_en: FechaHora
     revisada_por: UsuarioResumenAlerta | None
-    revisada_en: datetime | None
-    cerrada_en: datetime | None
+    revisada_en: FechaHora | None
+    cerrada_en: FechaHora | None
 
 
 # Los campos van con los valores del enum (snake_case), no en camelCase.

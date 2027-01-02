@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
+from app.base_schema import Pagina
 from app.db import get_db
 from app.modules.usuario.usuario_model import RolUsuario, Usuario
 from app.modules.usuario.usuario_schema import UsuarioCreate, UsuarioUpdate
@@ -20,7 +21,7 @@ def listar_usuarios(
     sesion_usuario: tuple = Depends(require_rol(RolUsuario.jefatura)),
     activo: bool | None = Query(default=None),
     rol: RolUsuario | None = Query(default=None),
-    pagina: int = Query(default=1, ge=1),
+    pagina: Pagina = 1,
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     resultado = get_usuarios(db, activo=activo, rol=rol, pagina=pagina)

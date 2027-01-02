@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from app.base_schema import TextoConsulta
 from app.db import get_db
 from app.modules.alerta.alerta_service import recalcular_alertas_producto
 from app.modules.producto.producto_schema import (
@@ -25,7 +26,7 @@ router = APIRouter(tags=["productos"])
 
 @router.get("/productos", response_model=ProductoOut)
 def get_producto(
-    codigo: str,
+    codigo: TextoConsulta,
     sesion_actual: SesionActual,
     db: Session = Depends(get_db),
 ) -> ProductoOut:

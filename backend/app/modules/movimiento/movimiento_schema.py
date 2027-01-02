@@ -1,12 +1,12 @@
 import enum as _enum
 import re
 import uuid
-from datetime import date, datetime
+from datetime import date
 from typing import Literal
 
 from pydantic import Field, field_validator
 
-from app.base_schema import BaseSchema
+from app.base_schema import BaseSchema, FechaHora
 
 
 def _validar_codigo(valor: str, nombre: str) -> str:
@@ -62,7 +62,7 @@ class EntradaResponse(BaseSchema):
     stock_lote: int
     stock_disponible: int
     usuario: str
-    fecha_hora: datetime
+    fecha_hora: FechaHora
     advertencias: list[AdvertenciaOut]
 
 
@@ -80,7 +80,7 @@ class MotivoBaja(str, _enum.Enum):
 class SalidaRequest(BaseSchema):
     tipo: Literal["uso", "baja"] = "uso"
     lote_id: int
-    cantidad: int
+    cantidad: int = 1
     motivo_baja: MotivoBaja | None = None
     comentario: str | None = None
     id_cliente: uuid.UUID
@@ -128,7 +128,7 @@ class AjusteResponse(BaseSchema):
     variacion_stock: int
     stock_lote: int
     usuario: str
-    fecha_hora: datetime
+    fecha_hora: FechaHora
     advertencias: list[AdvertenciaOut]
 
 
@@ -163,7 +163,7 @@ class MovimientoOut(BaseSchema):
     variacion_stock: int
     stock_lote: int
     usuario: UsuarioResumenMov
-    fecha_hora: datetime
+    fecha_hora: FechaHora
     documento_respaldo: str | None
     motivo: str | None
     comentario: str | None

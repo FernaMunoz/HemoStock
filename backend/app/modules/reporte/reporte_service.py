@@ -157,6 +157,9 @@ def generar_reporte_datos(
     )
 
 
+_SIN_MOVIMIENTOS = "Sin movimientos en el período"
+
+
 def describir_filtros(
     db: Session,
     tipo: TipoProducto | None,
@@ -183,7 +186,7 @@ def generar_pdf(reporte: ReporteConsumoOut, usuario: Usuario, filtros: str) -> b
 
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
     buffer = BytesIO()
@@ -227,10 +230,11 @@ def generar_pdf(reporte: ReporteConsumoOut, usuario: Usuario, filtros: str) -> b
 
     elements.append(Paragraph("Detalle por producto", styles["Heading2"]))
     headers = ["Producto", "Tipo", "Entradas", "Usos", "Bajas", "Consumo", "Stock actual", "Stock mínimo"]
+    estilo_nombre = ParagraphStyle("nombre", parent=styles["Normal"], fontSize=8, leading=10)
     table_data = [headers]
     for item in reporte.productos:
         table_data.append([
-            item.producto.nombre,
+            Paragraph(escape(item.producto.nombre), estilo_nombre),
             item.producto.tipo,
             str(item.entradas),
             str(item.usos),
@@ -240,7 +244,10 @@ def generar_pdf(reporte: ReporteConsumoOut, usuario: Usuario, filtros: str) -> b
             str(item.stock_minimo) if item.stock_minimo is not None else "—",
         ])
 
-    tabla = Table(table_data, hAlign="LEFT")
+    # Anchos fijos: el nombre del producto ocupa varias líneas si es largo
+    tabla = Table(
+        table_data, hAlign="LEFT", colWidths=[260, 50] + [62] * 6, repeatRows=1
+    )
     tabla.setStyle(
         TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#4a4a4a")),
@@ -249,9 +256,13 @@ def generar_pdf(reporte: ReporteConsumoOut, usuario: Usuario, filtros: str) -> b
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f2f2f2")]),
             ("FONTSIZE", (0, 0), (-1, -1), 8),
             ("ALIGN", (2, 0), (-1, -1), "CENTER"),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ])
     )
-    elements.append(tabla)
+    if reporte.productos:
+        elements.append(tabla)
+    else:
+        elements.append(Paragraph(_SIN_MOVIMIENTOS, styles["Normal"]))
 
     doc.build(elements)
     return buffer.getvalue()
@@ -309,6 +320,9 @@ def generar_xlsx(reporte: ReporteConsumoOut, usuario: Usuario, filtros: str) -> 
             item.stock_actual,
             item.stock_minimo,
         ])
+
+    if not reporte.productos:
+        ws.append([_SIN_MOVIMIENTOS])
 
     for col in ws.columns:
         max_len = max((len(str(c.value or "")) for c in col), default=8)

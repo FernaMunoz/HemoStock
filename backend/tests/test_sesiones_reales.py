@@ -7,7 +7,6 @@ abre y cierra la suya, y los datos se borran al terminar cada prueba.
 """
 
 import uuid
-from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, time, timedelta
 from threading import Barrier
@@ -15,70 +14,21 @@ from threading import Barrier
 import pytest
 from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi.testclient import TestClient
-from sqlalchemy import func, text
+from sqlalchemy import func
 from sqlalchemy.orm import Session, sessionmaker
 
 from app import jobs
-from app.base import Base
 from app.config import settings
-from app.db import get_db
 from app.main import app
 from app.modules.alerta.alerta_model import Alerta, TipoAlerta
 from app.modules.configuracion.configuracion_model import Configuracion
 from app.modules.lote.lote_model import Lote
 from app.modules.movimiento.movimiento_model import Movimiento
-from app.modules.producto.producto_model import Producto, TipoProducto, UnidadMedida
 from app.modules.registro_actividad.registro_actividad_model import RegistroActividad
-from app.modules.usuario.usuario_model import RolUsuario
 from app.reloj import ahora, fecha_hoy, fijar_ahora
-from tests.conftest import _crear_usuario, test_engine
+from tests.conftest import test_engine
 
 _HILOS = 8
-
-
-@pytest.fixture
-def bd_real() -> Generator[None, None, None]:
-    assert "test" in (test_engine.url.database or ""), "Solo contra la base de prueba"
-
-    def _get_db() -> Generator[Session, None, None]:
-        with Session(test_engine, autoflush=False) as sesion:
-            yield sesion
-
-    with Session(test_engine) as s:
-        tens = _crear_usuario(s, "real_tens", RolUsuario.tens, "TARJ-REAL-01")
-        tm = _crear_usuario(s, "real_tm", RolUsuario.tm, "TARJ-REAL-02")
-        for codigo, tipo, autor in (
-            ("REAL-INS", TipoProducto.insumo, tens),
-            ("REAL-REA", TipoProducto.reactivo, tm),
-        ):
-            producto = Producto(
-                codigo_barras=codigo,
-                nombre=f"Producto {codigo}",
-                tipo=tipo,
-                unidad_medida=UnidadMedida.caja,
-                activo=True,
-                creado_por=autor.id,
-                creado_en=ahora(),
-            )
-            s.add(producto)
-            s.flush()
-            s.add(
-                Lote(
-                    producto_id=producto.id,
-                    codigo_lote=f"L-{codigo}",
-                    fecha_vencimiento=date.today() + timedelta(days=180),
-                    stock=5,
-                )
-            )
-        s.commit()
-
-    app.dependency_overrides[get_db] = _get_db
-    yield
-    app.dependency_overrides.clear()
-    fijar_ahora(None)
-    tablas = ", ".join(t.name for t in Base.metadata.sorted_tables)
-    with test_engine.begin() as conexion:
-        conexion.execute(text(f"TRUNCATE {tablas} RESTART IDENTITY CASCADE"))
 
 
 def _login(contrasena: str = "hemostock123", usuario: str = "real_tens"):
@@ -131,7 +81,7 @@ def test_bloqueo_persiste_entre_solicitudes(bd_real: None) -> None:
     codigos = [_login("incorrecta")[1].status_code for _ in range(5)]
     assert codigos == [401, 401, 401, 401, 423]
     assert _login()[1].status_code == 423  # ni con la contraseña correcta
-    assert _acciones() == ["login_fallido"] * 4 + ["login_bloqueado"]
+    assert _acciones() == ["login_fallido"] * 4 + ["login_bloqueado", "login_rechazado"]
 
 
 def test_login_desconocido_queda_registrado(bd_real: None) -> None:

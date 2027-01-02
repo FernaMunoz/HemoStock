@@ -3,7 +3,7 @@ import uuid
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.orm import Query, Session
 
 from app.errors import ErrorNegocio
@@ -30,6 +30,7 @@ from app.modules.movimiento.movimiento_schema import (
 from app.modules.producto.producto_model import Producto, TipoProducto
 from app.modules.registro_actividad.registro_actividad_service import registrar_rechazo
 from app.modules.usuario.usuario_model import RolUsuario, Usuario
+from app.orden import ordenar, patron_orden
 from app.reloj import ahora, fecha_hoy
 
 logger = logging.getLogger(__name__)
@@ -263,10 +264,13 @@ def registrar_salida(
                 Lote.stock > 0,
                 Lote.fecha_vencimiento > hoy,
             )
-            .order_by(Lote.fecha_vencimiento.asc())
+            .order_by(Lote.fecha_vencimiento, Lote.id)
             .first()
         )
-        if lote_sugerido is not None and lote_sugerido.id != lote.id:
+        if (
+            lote_sugerido is not None
+            and lote_sugerido.fecha_vencimiento < lote.fecha_vencimiento
+        ):
             advertencias.append(
                 AdvertenciaOut(
                     codigo="LOTE_NO_SUGERIDO",
@@ -485,6 +489,29 @@ def _to_movimiento_out(
 
 _POR_PAGINA_HISTORIAL = 20
 
+# Stock de cada lote después de cada movimiento, para poder ordenar por él
+_STOCK_LOTE = select(
+    Movimiento.id.label("movimiento_id"),
+    func.sum(Movimiento.variacion_stock)
+    .over(
+        partition_by=Movimiento.lote_id,
+        order_by=(Movimiento.fecha_hora, Movimiento.id),
+    )
+    .label("stock"),
+).subquery()
+
+_ORDEN_HISTORIAL = {
+    "fechaHora": Movimiento.fecha_hora,
+    "tipo": cast(Movimiento.tipo, String),
+    "producto": func.lower(Producto.nombre),
+    "lote": func.lower(Lote.codigo_lote),
+    "cantidad": Movimiento.cantidad,
+    "stockLote": _STOCK_LOTE.c.stock,
+    "usuario": func.lower(Usuario.nombre_completo),
+    "motivo": func.lower(Movimiento.motivo),
+}
+ORDEN_HISTORIAL_VALIDO = patron_orden(_ORDEN_HISTORIAL)
+
 
 def get_movimientos(
     db: Session,
@@ -496,6 +523,7 @@ def get_movimientos(
     tipo: TipoMovimiento | None = None,
     pagina: int = 1,
     codigo_lote: str | None = None,
+    orden: str = "fechaHora",
 ) -> tuple[list[MovimientoOut], int]:
     if desde is not None and hasta is not None and desde > hasta:
         raise ErrorNegocio(
@@ -504,23 +532,22 @@ def get_movimientos(
             400,
         )
 
-    query = db.query(Movimiento)
+    query = (
+        db.query(Movimiento)
+        .join(Lote, Movimiento.lote_id == Lote.id)
+        .join(Producto, Lote.producto_id == Producto.id)
+        .join(Usuario, Movimiento.usuario_id == Usuario.id)
+    )
 
     if producto_id is not None:
-        query = query.join(Lote, Movimiento.lote_id == Lote.id).filter(
-            Lote.producto_id == producto_id
-        )
+        query = query.filter(Lote.producto_id == producto_id)
 
     if lote_id is not None:
         query = query.filter(Movimiento.lote_id == lote_id)
 
     if codigo_lote is not None:
         query = query.filter(
-            Movimiento.lote_id.in_(
-                select(Lote.id).where(
-                    func.lower(Lote.codigo_lote) == codigo_lote.strip().lower()
-                )
-            )
+            func.lower(Lote.codigo_lote) == codigo_lote.strip().lower()
         )
 
     if desde is not None:
@@ -537,7 +564,10 @@ def get_movimientos(
     if tipo is not None:
         query = query.filter(Movimiento.tipo == tipo)
 
-    query = query.order_by(Movimiento.fecha_hora.asc(), Movimiento.id.asc())
+    if orden.removeprefix("-") == "stockLote":
+        query = query.join(_STOCK_LOTE, _STOCK_LOTE.c.movimiento_id == Movimiento.id)
+    sentido = Movimiento.id.desc() if orden == "-fechaHora" else Movimiento.id.asc()
+    query = ordenar(query, _ORDEN_HISTORIAL, orden, Movimiento.fecha_hora, sentido)
 
     return _paginar_historial(db, query, pagina)
 

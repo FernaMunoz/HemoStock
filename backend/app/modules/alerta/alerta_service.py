@@ -1,8 +1,8 @@
 import logging
 from datetime import date
 
-from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy import String, case, cast, func, select
+from sqlalchemy.orm import Session, aliased
 
 from app.errors import ErrorNegocio
 from app.modules.alerta.alerta_model import Alerta, TipoAlerta
@@ -17,8 +17,12 @@ from app.modules.alerta.alerta_schema import (
 from app.modules.lote.lote_model import Lote
 from app.modules.lote.lote_service import stock_disponible_producto
 from app.modules.producto.producto_model import Producto, TipoProducto
-from app.modules.registro_actividad.registro_actividad_service import registrar_rechazo
+from app.modules.registro_actividad.registro_actividad_service import (
+    registrar,
+    registrar_rechazo,
+)
 from app.modules.usuario.usuario_model import RolUsuario, Usuario
+from app.orden import ordenar, patron_orden
 from app.reloj import ahora, fecha_hoy
 
 logger = logging.getLogger(__name__)
@@ -140,6 +144,25 @@ def _recalcular_para_producto(
             elif alerta_vc.tipo != tipo_necesario:
                 # Actualizar tipo (p. ej. proximo_vencimiento → vencido)
                 alerta_vc.tipo = tipo_necesario
+                if tipo_necesario == TipoAlerta.vencido:
+                    _pedir_nueva_revision(db, alerta_vc)
+
+
+def _pedir_nueva_revision(db: Session, alerta: Alerta) -> None:
+    """Un lote que vence es una situación nueva: hay que revisar la alerta otra vez."""
+    if alerta.revisada_en is None:
+        return
+    registrar(
+        db,
+        "alerta_revision_reiniciada",
+        {
+            "alerta_id": alerta.id,
+            "revisada_por": alerta.revisada_por,
+            "revisada_en": alerta.revisada_en.isoformat(),
+        },
+    )
+    alerta.revisada_por = None
+    alerta.revisada_en = None
 
 
 # ---------------------------------------------------------------------------
@@ -147,6 +170,25 @@ def _recalcular_para_producto(
 # ---------------------------------------------------------------------------
 
 _POR_PAGINA = 20
+
+_ORDEN = {
+    "creadaEn": Alerta.creada_en,
+    # Del más urgente al menos urgente
+    "tipo": case(
+        (Alerta.tipo == TipoAlerta.vencido, 0),
+        (Alerta.tipo == TipoAlerta.proximo_vencimiento, 1),
+        else_=2,
+    ),
+    "producto": func.lower(Producto.nombre),
+    "tipoProducto": cast(Producto.tipo, String),
+    "lote": func.lower(Lote.codigo_lote),
+    "stockLote": Lote.stock,
+    "stockMinimo": Producto.stock_minimo,
+    "diasRestantes": Lote.fecha_vencimiento,
+    "revisadaEn": Alerta.revisada_en,
+    "cerradaEn": Alerta.cerrada_en,
+}
+ORDEN_VALIDO = patron_orden([*_ORDEN, "stockDisponible"])
 
 
 def get_alertas(
@@ -156,6 +198,7 @@ def get_alertas(
     tipo: TipoAlerta | None = None,
     pagina: int = 1,
     tipo_producto: TipoProducto | None = None,
+    orden: str = "-creadaEn",
 ) -> AlertaListResponse:
     hoy = fecha_hoy()
 
@@ -181,15 +224,25 @@ def get_alertas(
     )
 
     # Filtros de la petición
-    query = base.filter(Alerta.activa == activa)
+    query = base.outerjoin(Lote, Alerta.lote_id == Lote.id).filter(Alerta.activa == activa)
     if tipo is not None:
         query = query.filter(Alerta.tipo == tipo)
     if tipo_producto is not None:
         query = query.filter(Producto.tipo == tipo_producto)
 
     total = query.count()
+    del_producto = aliased(Lote)
+    stock_disponible = (
+        select(func.coalesce(func.sum(del_producto.stock), 0))
+        .where(
+            del_producto.producto_id == Producto.id, del_producto.fecha_vencimiento > hoy
+        )
+        .correlate(Producto)
+        .scalar_subquery()
+    )
+    columnas = {**_ORDEN, "stockDisponible": stock_disponible}
     alertas = (
-        query.order_by(Alerta.creada_en.desc())
+        ordenar(query, columnas, orden, Alerta.creada_en.desc(), Alerta.id)
         .offset((pagina - 1) * _POR_PAGINA)
         .limit(_POR_PAGINA)
         .all()
@@ -241,9 +294,10 @@ def _verificar_tipo_para_alerta(
     }.get(usuario.rol)
     if tipo_esperado is None or producto.tipo != tipo_esperado:
         registrar_rechazo(db, usuario, "marcar alerta revisada", "TIPO_NO_PERMITIDO")
+        rol_correcto = "TENS" if producto.tipo == TipoProducto.insumo else "TM"
         raise ErrorNegocio(
             "TIPO_NO_PERMITIDO",
-            "Solo puede marcar alertas de productos de su tipo.",
+            f"Solo los {rol_correcto} y la jefatura pueden marcar esta alerta.",
             403,
         )
 

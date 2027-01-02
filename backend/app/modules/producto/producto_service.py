@@ -212,7 +212,7 @@ def get_lotes_producto(
     query = db.query(Lote).filter(Lote.producto_id == producto_id, Lote.stock > 0)
     if not incluir_vencidos:
         query = query.filter(Lote.fecha_vencimiento > hoy)
-    lotes = query.order_by(Lote.fecha_vencimiento).all()
+    lotes = query.order_by(Lote.fecha_vencimiento, Lote.id).all()
 
     primer_no_vencido_id = next(
         (l.id for l in lotes if l.fecha_vencimiento > hoy), None

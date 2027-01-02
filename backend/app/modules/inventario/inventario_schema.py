@@ -15,6 +15,7 @@ class ProductoInventarioOut(BaseSchema):
     estados: list[str]
     activo: bool
     proximo_vencimiento: date | None
+    lote_proximo: str | None  # código del lote que vence primero
 
 
 class InventarioListResponse(BaseSchema):

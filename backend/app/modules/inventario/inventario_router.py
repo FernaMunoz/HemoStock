@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
+from app.base_schema import Pagina, TextoConsulta
 from app.db import get_db
 from app.modules.inventario.inventario_service import ORDEN_VALIDO, get_inventario
 from app.modules.producto.producto_model import TipoProducto
@@ -16,14 +17,14 @@ router = APIRouter(tags=["inventario"])
 @router.get("/inventario")
 def listar_inventario(
     sesion_actual: SesionActual,
-    q: str | None = Query(default=None),
+    q: TextoConsulta | None = Query(default=None),
     tipo: TipoProducto | None = Query(default=None),
     estado: EstadoProducto | None = Query(default=None),
     vence_desde: date | None = Query(default=None, alias="venceDesde"),
     vence_hasta: date | None = Query(default=None, alias="venceHasta"),
     activo: bool = Query(default=True),
     orden: str = Query(default="nombre", pattern=ORDEN_VALIDO),
-    pagina: int = Query(default=1, ge=1),
+    pagina: Pagina = 1,
     db: Session = Depends(get_db),
 ) -> JSONResponse:
     resultado = get_inventario(

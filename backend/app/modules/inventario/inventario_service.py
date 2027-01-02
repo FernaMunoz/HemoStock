@@ -15,12 +15,13 @@ from app.modules.lote.lote_model import Lote
 from app.modules.producto.producto_model import Producto, TipoProducto
 from app.modules.producto.producto_schema import EstadoProducto
 from app.modules.producto.producto_service import calcular_estados
+from app.orden import patron_orden
 from app.reloj import fecha_hoy
 
 _POR_PAGINA = 20
 
-# Producto, stock disponible, próximo vencimiento y estados
-_Fila = tuple[Producto, int, date | None, list[EstadoProducto]]
+# Producto, stock disponible, lote no vencido que vence primero y estados
+_Fila = tuple[Producto, int, Lote | None, list[EstadoProducto]]
 
 _URGENCIA = ["vencido", "por_vencer", "stock_bajo", "disponible"]
 
@@ -29,10 +30,11 @@ _ORDEN: dict[str, Callable[[_Fila], Any]] = {
     "tipo": lambda f: f[0].tipo.value,
     "stockDisponible": lambda f: f[1],
     "stockMinimo": lambda f: f[0].stock_minimo,
-    "proximoVencimiento": lambda f: f[2],
+    "proximoVencimiento": lambda f: f[2].fecha_vencimiento if f[2] else None,
+    "loteProximo": lambda f: f[2].codigo_lote.lower() if f[2] else None,
     "estado": lambda f: _URGENCIA.index(f[3][0]),
 }
-ORDEN_VALIDO = f"^-?({'|'.join(_ORDEN)})$"
+ORDEN_VALIDO = patron_orden(_ORDEN)
 
 
 def _tiene_lote(*condiciones: ColumnElement[bool]) -> ColumnElement[bool]:
@@ -78,9 +80,9 @@ def get_inventario(
             )
         query = query.filter(
             or_(
-                Producto.nombre.ilike(f"%{q}%"),
-                Producto.codigo_barras.ilike(f"%{q}%"),
-                _tiene_lote(Lote.codigo_lote.ilike(f"%{q}%")),
+                Producto.nombre.icontains(q, autoescape=True),
+                Producto.codigo_barras.icontains(q, autoescape=True),
+                _tiene_lote(Lote.codigo_lote.icontains(q, autoescape=True)),
             )
         )
 
@@ -104,10 +106,10 @@ def get_inventario(
 
         vigentes = [lote for lote in lotes if lote.fecha_vencimiento > hoy]
         stock_disp = sum(lote.stock for lote in vigentes)
-        proximo_vc = min((lote.fecha_vencimiento for lote in vigentes), default=None)
+        proximo = min(vigentes, key=lambda x: (x.fecha_vencimiento, x.id), default=None)
         estados = calcular_estados(producto.stock_minimo, lotes, plazo)
 
-        items_raw.append((producto, stock_disp, proximo_vc, estados))
+        items_raw.append((producto, stock_disp, proximo, estados))
 
     if estado is not None:
         items_raw = [item for item in items_raw if estado in item[3]]
@@ -136,9 +138,10 @@ def get_inventario(
             estado=estados[0],
             estados=estados,
             activo=p.activo,
-            proximo_vencimiento=pv,
+            proximo_vencimiento=proximo.fecha_vencimiento if proximo else None,
+            lote_proximo=proximo.codigo_lote if proximo else None,
         )
-        for p, sd, pv, estados in page_items
+        for p, sd, proximo, estados in page_items
     ]
 
     return InventarioListResponse(
